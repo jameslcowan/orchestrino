@@ -1,6 +1,6 @@
 # Orchestrino
 
-Coordinate coding agents from **Claude Code, Codex or [OpenCode](https://opencode.ai/)**. Pick a lead or let Orchestrino choose by task.
+Coordinate coding agents from **Claude Code, Codex or [OpenCode](https://opencode.ai/)**. Pick a lead or let Orchestrino choose by task. [Replay a real run](https://jameslcowan.github.io/orchestrino/#replay).
 
 - **Swarm** splits the work across agents. One agent applies and tests the changes.
 - **Arena** compares independent proposals and picks a winner or tie. No edits.

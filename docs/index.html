@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Orchestrino — Your AI agents, in concert</title>
+  <meta name="description" content="Coordinate AI coding agents from Claude Code, Codex or OpenCode using your existing subscriptions. Replay a real five-agent run.">
+  <meta name="theme-color" content="#faf9f4">
+  <meta property="og:title" content="Orchestrino — Your AI agents, in concert">
+  <meta property="og:description" content="One request, multiple coding agents. See a five-agent arena and a three-agent swarm in action.">
+  <meta property="og:image" content="https://jameslcowan.github.io/orchestrino/assets/conductor.webp">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body id="top">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="prompt" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9 0h8"/></symbol>
+    <symbol id="triangle" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" fill="currentColor"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16Q3 16 3 14V5q0-2 2-2h9q2 0 2 2"/></symbol>
+  </svg>
+  <header class="wrap">
+    <a class="brand" href="#top" aria-label="Orchestrino home"><img src="assets/mark.svg" alt="" width="37" height="34">Orchestrino</a>
+    <nav aria-label="Main">
+      <a href="#replay">How it works</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/jameslcowan/orchestrino#readme">Docs <svg class="icon"><use href="#external"/></svg></a>
+    </nav>
+    <a class="github button" href="https://github.com/jameslcowan/orchestrino"><img src="assets/github.svg" alt="" width="20" height="20">GitHub <svg class="icon"><use href="#external"/></svg></a>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="intro">
+      <div class="wrap">
+        <div class="pitch">
+          <h1 id="intro">Your AI agents,<br>in concert<span>.</span></h1>
+          <p>Bring your AI subscriptions together in Claude Code, Codex, or OpenCode. Pick a lead and let your agents split the work or compare solutions.</p>
+          <div class="actions">
+            <a class="button primary" href="#install"><svg class="icon"><use href="#prompt"/></svg>Get started</a>
+            <a class="button" id="watch" href="#replay"><svg class="icon play"><use href="#triangle"/></svg>Watch replay</a>
+          </div>
+        </div>
+        <div class="art" aria-hidden="true">
+          <img class="score" src="assets/score.svg" alt="">
+          <img class="portrait" src="assets/conductor.webp" width="1402" height="1122" fetchpriority="high" alt="">
+        </div>
+      </div>
+    </section>
+    <div class="providers">
+      <ul class="wrap" aria-label="Supported subscriptions">
+        <li><img src="assets/claude.svg" alt="">Claude</li>
+        <li><img src="assets/openai.svg" alt="">ChatGPT</li>
+        <li><img src="assets/gemini.svg" alt="">Gemini</li>
+        <li><img src="assets/grok.svg" alt="">Grok</li>
+        <li><img src="assets/githubcopilot.svg" alt="">GitHub Copilot</li>
+      </ul>
+    </div>
+    <section id="replay" class="wrap block" aria-labelledby="replay-title">
+      <div class="section-head">
+        <h2 id="replay-title">How it works</h2>
+        <div class="switch" role="group" aria-label="Choose a recorded workflow" hidden>
+          <button aria-controls="arena" aria-pressed="true">Arena</button>
+          <button aria-controls="swarm" aria-pressed="false">Swarm</button>
+        </div>
+      </div>
+      <article id="arena" data-duration="80.315">
+        <p class="sub">In an arena, agents propose answers independently. Here, Neon judged four anonymous proposals. No files changed.</p>
+        <div class="record">
+          <div class="quote">
+            <span>Orchestrino vs. Quota Boss · Shortened prompt</span>
+            <blockquote>“Have Neon lead an arena with all five to compare Orchestrino and Quota Boss. What should we adopt while keeping Orchestrino lean?”</blockquote>
+          </div>
+          <div class="music">
+            <div class="transport" hidden>
+              <button class="start"><svg class="icon play"><use href="#triangle"/></svg><span>Play run</span></button>
+              <span>10× replay</span><span class="time">0:00 / 1:20</span>
+            </div>
+            <div class="tracks">
+              <details data-start="0" data-end="9.857">
+                <summary><img src="assets/openai.svg" alt="">ChatGPT<span class="bar"></span><small>9.9s</small></summary>
+                <p>Explain which sign-ins are usable before dispatch. Reuse those reasons in previews and keep an explicit lead binding, even when it’s blocked.</p>
+              </details>
+              <details data-start=".156" data-end="7.508">
+                <summary><img src="assets/claude.svg" alt="">Claude<span class="bar"></span><small>7.4s</small></summary>
+                <p>Build a read-only setup check. Give each blocked account one reason and one fix, using the same checks that authorize runs. Test that no secrets appear and no model requests fire.</p>
+              </details>
+              <details data-start=".106" data-end="53.590">
+                <summary><img src="assets/grok.svg" alt="">Grok<span class="bar"></span><small>53.5s</small></summary>
+                <p>Consider remaining usage and reset times when picking an automatic lead. Ignore unreliable readings and always honor an explicit choice.</p>
+              </details>
+              <details data-start=".032" data-end="9.474">
+                <summary><img src="assets/githubcopilot.svg" alt="">Copilot<span class="bar"></span><small>9.4s</small></summary>
+                <p>Pair a diagnostic report with an explanation of why each model was selected or excluded. Keep a short handoff note for switching clients as an optional follow-up.</p>
+              </details>
+              <details class="lead" data-start="53.995" data-end="80.315" open>
+                <summary><img src="assets/gemini.svg" alt="">Neon <b>Lead</b><span class="bar"></span><small>26.3s</small></summary>
+                <p><strong>Neon picked Claude’s proposal.</strong> Borrow Quota Boss’s setup diagnostics. Show one reason and one fix for each blocked sign-in, then explain skipped providers in previews. These features are proposed.</p>
+              </details>
+            </div>
+            <div class="caption">Select an agent to read a summary. Timings come from the recorded run.</div>
+          </div>
+        </div>
+        <p class="source">Source notes came from <a href="https://github.com/jameslcowan/orchestrino/tree/467c5ee81b4122bad6254b1d3a2c6f472827a25f">Orchestrino</a> and <a href="https://github.com/CrazyToto/quota-boss/tree/2a9ceeb9dde5825f0b71b3bac52c49b5e9b49750">Quota Boss</a>. This replay uses no model calls.</p>
+      </article>
+      <article id="swarm" data-duration="13.838">
+        <p class="sub">A swarm splits a task. ChatGPT planned this demo, Copilot defined the checks, and Claude combined their work. Codex edited and tested the files.</p>
+        <div class="record">
+          <div class="quote">
+            <span>Designing this page</span>
+            <blockquote>“Have Claude lead a swarm with GPT and Copilot to design a compact GitHub Pages demo for Orchestrino.”</blockquote>
+          </div>
+          <div class="music">
+            <div class="transport" hidden>
+              <button class="start"><svg class="icon play"><use href="#triangle"/></svg><span>Play run</span></button>
+              <span>2× replay</span><span class="time">0:00 / 0:14</span>
+            </div>
+            <div class="tracks">
+              <details data-start=".068" data-end="5.689">
+                <summary><img src="assets/openai.svg" alt="">ChatGPT<span class="bar"></span><small>5.6s</small></summary>
+                <p><strong>Implementation.</strong> Use a single static page. Pair a recorded arena with a selector for the two install paths so visitors can copy the right command.</p>
+              </details>
+              <details data-start="0" data-end="8.068">
+                <summary><img src="assets/githubcopilot.svg" alt="">Copilot<span class="bar"></span><small>8.1s</small></summary>
+                <p><strong>Interface checks.</strong> Show the prompt, each agent’s assignment and the lead’s decision. Verify the commands against the README and test the layout on narrow screens.</p>
+              </details>
+              <details class="lead" data-start="8.466" data-end="13.838" open>
+                <summary><img src="assets/claude.svg" alt="">Claude <b>Lead</b><span class="bar"></span><small>5.4s</small></summary>
+                <p><strong>Claude turned the score into a replay.</strong> Each part opens an agent’s contribution. The page works without a live model connection and the summaries remain readable without JavaScript.</p>
+              </details>
+            </div>
+            <div class="caption">Select an agent to read a summary. Timings come from the recorded run.</div>
+          </div>
+        </div>
+        <p class="source">The team worked from a brief covering the artwork, install paths and static hosting. Playback runs in your browser.</p>
+      </article>
+      <details class="build">
+        <summary>How we built this page</summary>
+        <p><strong>Orchestrino.</strong> We used <a href="https://github.com/jameslcowan/orchestrino/blob/main/bridge/SKILL.md">the same skill you can install</a> to run the comparison and plan the site. Select Swarm above to see how Claude suggested turning the musical score into a timeline.</p>
+        <p><strong>Frontend design.</strong> The frontend-design skill guided the layout. We paired an original conductor illustration with five blue staff lines and turned the agents’ recorded start and finish times into selectable tracks.</p>
+        <p><strong>Browser testing.</strong> We used agent-browser to try both replays, switch installers and check the page on small screens. One tablet check caught a musical note overlapping a button.</p>
+        <p><a href="https://github.com/jameslcowan/orchestrino/tree/main/docs">View the page source</a></p>
+      </details>
+    </section>
+    <section id="install" aria-labelledby="start-title">
+      <div class="wrap block">
+        <div class="install-intro">
+          <h2 id="start-title">Get started</h2>
+          <p class="sub">Connect your subscriptions in OpenCode with <code>/connect</code>. Choose your client and run the commands below in a terminal.</p>
+          <a href="https://github.com/jameslcowan/orchestrino#readme">Read the setup guide <svg class="icon"><use href="#external"/></svg></a>
+        </div>
+        <div class="commands">
+          <div class="switch" role="group" aria-label="Choose your coding client" hidden>
+            <button aria-controls="bridge" aria-pressed="true">Claude Code &amp; Codex</button>
+            <button aria-controls="plugin" aria-pressed="false">OpenCode</button>
+          </div>
+          <article id="bridge">
+            <h3>Claude Code &amp; Codex</h3>
+            <p>Linux · Node 22+ · OpenCode 2.6.7</p>
+            <div class="snippet">
+              <pre><code>git clone https://github.com/jameslcowan/orchestrino.git
+cd orchestrino
+bash bridge/install.sh</code></pre>
+              <button class="copy" hidden><svg class="icon"><use href="#copy"/></svg><span aria-live="polite">Copy</span></button>
+            </div>
+            <p>Restart your client. The bridge stops if it can’t verify a subscription. There’s no API-key fallback. Provider limits and extra usage charges can still apply.</p>
+            <details class="try">
+              <summary>Try a preview first</summary>
+              <p>Type or dictate “Preview an arena with all five to compare two CLI designs.”</p>
+              <samp>Preview · arena · lead neon · workers gpt, claude, grok, copilot · no model calls</samp>
+              <p>The preview shows the team without dispatching a task. Your chat client may still use its own quota.</p>
+            </details>
+          </article>
+          <article id="plugin">
+            <h3>OpenCode</h3>
+            <p>OpenCode 2.6.7 · Bash</p>
+            <div class="snippet">
+              <pre><code>git clone https://github.com/jameslcowan/orchestrino.git
+cd orchestrino
+bash install.sh --lead
+opencode reload</code></pre>
+              <button class="copy" hidden><svg class="icon"><use href="#copy"/></svg><span aria-live="polite">Copy</span></button>
+            </div>
+            <p>Type or dictate “Have Claude lead a swarm to fix the login bug.” The default panel uses GPT, Claude and Grok. Use <code>/leads</code> to manage providers.</p>
+            <a href="https://github.com/jameslcowan/orchestrino/blob/main/ROUTING.md#workflows">Explore all six workflows <svg class="icon"><use href="#external"/></svg></a>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#top" aria-label="Orchestrino home"><img src="assets/mark.svg" alt="" width="29" height="26">Orchestrino</a>
+    <a href="https://github.com/jameslcowan/orchestrino/blob/main/LICENSE">MIT License</a>
+    <a href="https://github.com/jameslcowan/orchestrino">GitHub <svg class="icon"><use href="#external"/></svg></a>
+  </footer>
+</body>
+</html>

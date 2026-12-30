@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" fill="#3048ed">
+  <g fill="none" stroke="#3048ed" stroke-width="2.4">
+    <path d="M10 522 C209 477 122 74 422 132 S756 283 971 39"/>
+    <path d="M10 522 C211 493 146 94 421 152 S760 310 971 49"/>
+    <path d="M10 522 C214 509 170 114 420 172 S764 337 971 59"/>
+    <path d="M10 522 C217 525 194 134 419 192 S768 364 971 69"/>
+    <path d="M10 522 C220 541 218 154 418 212 S772 391 971 79"/>
+  </g>
+  <defs><g id="quaver">
+    <ellipse cx="0" cy="0" rx="12" ry="8" transform="rotate(-28)"/>
+    <path d="M7 -4h4v-52h-4zM8-55c4 11 26 16 17 38 17-23-5-31-15-41Z"/>
+  </g>
+  </defs>
+  <use href="#quaver" transform="translate(183 340) rotate(21) scale(.9)"/>
+  <use href="#quaver" transform="translate(429 175) rotate(10) scale(1.08)"/>
+  <use href="#quaver" transform="translate(794 97) rotate(15) scale(.85)"/>
+  <use href="#quaver" transform="translate(327 338) rotate(15) scale(.64)"/>
+  <g transform="translate(214 250) rotate(-27) scale(.91)">
+    <ellipse rx="12" ry="8" transform="rotate(-23)"/>
+    <ellipse cx="45" cy="-7" rx="12" ry="8" transform="rotate(-23 45 -7)"/>
+    <path d="M7-1v-54l49-7v53h-4v-43l-41 6v43z"/>
+  </g>
+  <g transform="translate(92 423) rotate(-8) scale(.62)">
+    <ellipse rx="12" ry="8" transform="rotate(-23)"/>
+    <ellipse cx="45" cy="-7" rx="12" ry="8" transform="rotate(-23 45 -7)"/>
+    <path d="M7-1v-54l49-7v53h-4v-43l-41 6v43z"/>
+  </g>
+  <path d="m161 34 -11 -18m5 28 -20 -9m42 -6 2 -21" fill="none" stroke="#3048ed" stroke-width="4.3" stroke-linecap="round"/>
+</svg>
