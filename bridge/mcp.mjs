@@ -2,9 +2,9 @@ import { createInterface } from "node:readline"
 
 const legacy = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 const modern = "2026-07-28"
-const serverInfo = { name: "orchestrino", version: "0.1.0" }
+const serverInfo = { name: "orchestrino", version: "0.2.0" }
 const capabilities = { tools: {} }
-const instructions = "When the user asks for a swarm or arena, including by voice, call orchestrino_run once. Preserve any named lead and requested participants, including all five. Never forward chat history, shared messages or secrets. Never retry automatically."
+const instructions = "When the user asks for a swarm or arena, including by voice, call orchestrino_run once. Preserve exclusions, presets and the requested lead. All five includes a separate worker for the lead. For explicit team settings use orchestrino_team. Never forward chat history, shared messages or secrets. Never retry automatically."
 const tools = [
   {
     name: "orchestrino_run",
@@ -23,6 +23,14 @@ const tools = [
     description: "Show current Orchestrino configuration and availability without calling models.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "orchestrino_team",
+    description: "List, save, delete or switch default worker teams and default lead locally. Only on a direct user request. No agents run.",
+    inputSchema: {
+      type: "object", additionalProperties: false, required: ["request"],
+      properties: { request: { type: "string", minLength: 1, description: "The user's exact team settings command, e.g. Show my teams or Set my default swarm team to fast." } },
+    },
   },
 ]
 
@@ -82,7 +90,7 @@ export function serve(handle, input = process.stdin, output = process.stdout) {
     const fields = tool.inputSchema.properties
     if (!object(args) || Object.keys(args).some(k => !Object.hasOwn(fields, k) || typeof args[k] !== fields[k].type))
       return reply(content("Unexpected argument or invalid argument type.", true))
-    if (name === "orchestrino_run" && !args.request?.trim())
+    if (tool.inputSchema.required && !args.request?.trim())
       return reply(content("A nonempty request is required.", true))
 
     const controller = new AbortController()

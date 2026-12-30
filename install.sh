@@ -8,7 +8,7 @@ case "$dest" in /*) ;; *) echo 'Use an absolute config directory.' >&2; exit 1 ;
 cd "$root"
 receipt="$dest/.opencode-neon-files"
 # Install the shared parser before either watched entry point imports it.
-plugins=(core/{routing,intent}.mjs plugins/neon-requests/usage.mjs plugins/neon-requests/{roster,intent,menu,tui}.js plugins/lead.js)
+plugins=(core/{routing,intent,team,preferences}.mjs plugins/neon-requests/usage.mjs plugins/neon-requests/{roster,intent,menu,tui}.js plugins/lead.js)
 
 digest() {
   if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1

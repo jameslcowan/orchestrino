@@ -13,7 +13,7 @@ entry="$app/bridge/index.mjs"
 receipt="$app/.files"
 src=() dst=() hosts=()
 add() { src+=("$1"); dst+=("$2"); }
-for f in bridge/{index,team,guard,login,mcp,opencode}.mjs core/{intent,routing}.mjs; do add "$f" "$app/$f"; done
+for f in bridge/{index,team,guard,login,mcp,opencode}.mjs core/{intent,routing,team,preferences}.mjs; do add "$f" "$app/$f"; done
 for f in guard.mjs login.mjs server.js; do add "bridge/$f" "$oc/plugins/orchestrino/$f"; done
 add bridge/orchestrino-worker.md "$oc/agents/orchestrino-worker.md"
 add bridge/SKILL.md "$HOME/.agents/skills/orchestrino/SKILL.md"

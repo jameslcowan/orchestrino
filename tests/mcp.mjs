@@ -32,8 +32,8 @@ test("legacy handshake, tool discovery and ping", t => {
   assert.deepEqual(hello.result.capabilities, { tools: {} })
   send(1, "tools/list")
   send("ping", "ping")
-  const [run, status] = messages[0].result.tools
-  assert.deepEqual([run.name, status.name], ["orchestrino_run", "orchestrino_status"])
+  const [run, status, team] = messages[0].result.tools
+  assert.deepEqual([run.name, status.name, team.name], ["orchestrino_run", "orchestrino_status", "orchestrino_team"])
   assert.deepEqual(run.inputSchema.required, ["request"])
   assert.deepEqual(messages[1], { jsonrpc: "2.0", id: "ping", result: {} })
 })
@@ -47,7 +47,7 @@ test("modern discovery and version errors are stateless", t => {
   assert.equal(messages[0].result.supportedVersions[0], "2026-07-28")
   assert.equal(messages[1].error.code, -32022)
   assert.equal(messages[2].result.resultType, "complete")
-  assert.equal(messages[2].result.tools.length, 2)
+  assert.equal(messages[2].result.tools.length, 3)
 })
 
 test("verbatim requests and safe handler errors each produce one response", async t => {

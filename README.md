@@ -5,6 +5,8 @@ Coordinate coding agents from **Claude Code, Codex or [OpenCode](https://opencod
 - **Swarm** splits the work across agents. One agent applies and tests the changes.
 - **Arena** compares independent proposals and picks a winner or tie. No edits.
 
+“All five” gives every subscription a worker, including the lead’s. Say “minus Grok” to exclude a provider or “without the lead” to keep it as judge only. [Save teams and switch defaults](ROUTING.md#teams).
+
 ## Setup
 
 Connect your subscriptions in OpenCode with `/connect`, then clone the repo.
@@ -20,7 +22,7 @@ On Linux with Node 22+ and OpenCode 2.6.7, run `bash bridge/install.sh`. Restart
 
 > Have Neon lead an arena with all five to compare these designs.
 
-> Have Claude lead a swarm with GPT and Copilot to fix the parser.
+> Have Claude lead a swarm with all five minus Grok to fix the parser.
 
 Use Neon, ChatGPT, Claude, Grok and GitHub Copilot. The bridge stops if it can’t verify a subscription. No API-key fallback. Provider limits and paid overages still apply.
 

@@ -37,9 +37,36 @@ These are editable [routing rules](core/routing.mjs). An explicit rating shifts 
 
 The plugin chooses before a new task. It leaves active turns, queued work and pinned workers alone. A worker may share the lead’s provider. Local state includes session choices, per-project ratings and cooldown times. OpenCode retains its own conversation history.
 
+## Teams
+
+Save worker lists once for Claude Code, Codex and OpenCode with `--lead`. The bridge supports swarm and arena. OpenCode also supports audit and council. Research keeps its two web specialists, and delegate takes one specialist.
+
+| Say it | OpenCode command |
+|---|---|
+| Show my teams | `/team list` |
+| Save team fast with GPT, Claude and Copilot | `/team save fast gpt claude copilot` |
+| Set my default swarm team to fast | `/team default swarm fast` |
+| Use team all by default | `/team default all all` |
+| Set my default lead to Neon | `/team lead neon` |
+| Reset my default lead | `/team lead auto` |
+| Reset my swarm team | `/team reset swarm` |
+| Delete team fast | `/team delete fast` |
+
+The same settings commands work in a shell with `node bridge/index.mjs team` in place of `/team`. Settings live in the user's Orchestrino config directory (`~/.config/orchestrino/teams.json` by default). They contain names only. Saving an existing name replaces its members. Deleting a team clears its default assignments. `all` and `standard` are built in.
+
+**For one run**, put the worker list and any exclusions before the task.
+
+- “Have Neon lead a swarm with all five minus Grok and Copilot to check this diff.” Neon, GPT and Claude work independently. Neon also leads.
+- “Run an arena with team fast to compare these designs.” Use the saved team once.
+- “Have Neon lead an arena with all five without the lead to compare these designs.” Four workers and a separate judge.
+
+All five includes a separate worker on the lead subscription. This can use more quota. A named lead takes precedence over a default. A specific worker list replaces the workflow default, then exclusions apply. At least two workers must remain. Excluded providers cannot lead, so a conflict stops dispatch. In OpenCode, an active session choice with `/lead` takes precedence over the saved default. A one-off roster never updates saved settings.
+
+Preview in Claude Code or Codex by saying “Preview an arena with all five minus Grok to compare layouts.” In OpenCode use `/team preview arena with all five minus Grok to compare layouts`. Preview checks the selection without launching workers. Your chat client may still use its own quota.
+
 ## Workflows
 
-`/arena` compares three proposals. `/swarm` splits the task and has one lead integrate it. `/council` runs a debate, `/audit` reviews the work, `/research` checks sources and `/delegate` calls one specialist. The [workers](agents) have fixed models. Changing leads leaves the panel unchanged. Use `/delegate copilot` to request Copilot as a worker.
+`/arena` compares independent proposals, three by default. `/swarm` splits the task and has one lead integrate it. `/council` runs a debate, `/audit` reviews the work, `/research` checks sources and `/delegate` calls one specialist. The [workers](agents) have fixed models. Changing leads leaves the panel unchanged. Use `/delegate copilot` to request Copilot as a worker.
 
 ## Usage and limits
 

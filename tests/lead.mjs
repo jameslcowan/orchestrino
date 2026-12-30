@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import test from "node:test"
+import test, { beforeEach } from "node:test"
 import { cp, mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import { pathToFileURL } from "node:url"
 import { tmpdir } from "node:os"
@@ -7,6 +7,17 @@ import { join } from "node:path"
 import plugin from "../plugins/lead.js"
 import { intent } from "../plugins/neon-requests/intent.js"
 import tui from "../plugins/neon-requests/tui.js"
+
+beforeEach(async t => {
+  const previous = process.env.XDG_CONFIG_HOME
+  const path = await mkdtemp(join(tmpdir(), "orchestrino-leads-"))
+  process.env.XDG_CONFIG_HOME = path
+  t.after(async () => {
+    if (previous === undefined) delete process.env.XDG_CONFIG_HOME
+    else process.env.XDG_CONFIG_HOME = previous
+    await rm(path, { recursive: true, force: true })
+  })
+})
 
 const routes = [
   ["google-ai-plan", "gemini-4-neon"], ["openai", "gpt-6.3-astra"],
@@ -20,13 +31,19 @@ async function setup(adapter = plugin) {
   const session = { id: "s", projectID: "one", time: {}, outcome: "succeeded" }
   const children = []
   const accounts = models.map(m => ({ type: "credential", method: m.id === "opus" ? "external" : "oauth" }))
-  let command
+  const commands = new Map()
+  const agents = ["neon", "gpt", "claude", "grok", "copilot"].map((name, i) => {
+    const [providerID, id] = routes[i] ?? ["github-copilot", "gpt-5.3-codex"]
+    return { id: "panel-" + name, mode: "subagent", model: { providerID, id } }
+  })
   const ctx = {
-    command: { transform: register => register({ add: cmd => { command = cmd } }) },
+    command: { transform: register => register({ add: cmd => commands.set(cmd.name, cmd) }) },
+    tool: { hook: (name, callback) => { hooks[name] = callback } },
+    agent: { list: async () => ({ data: agents }) },
     integration: { get: async ({ integrationID }) => ({ data: {
       connections: [accounts[models.findIndex(m => m.providerID === integrationID)]],
     } }) },
-    model: { list: async () => ({ data: models }) },
+    model: { list: async () => ({ data: models }), default: async () => ({ data: models[0] }) },
     storage: {
       get: async k => structuredClone(values.get(k)),
       set: async (k,v) => values.set(k, structuredClone(v)),
@@ -42,13 +59,13 @@ async function setup(adapter = plugin) {
     },
   }
   await adapter.setup(ctx)
-  assert.equal(command.name, "lead")
-  const lead = text => command.execute({ sessionID: session.id, prompt: { text } })
+  const submit = name => text => commands.get(name).execute({ sessionID: session.id, prompt: { text } })
+  const lead = submit("lead"), team = submit("team")
   const prompt = async (text, delivery = "steer") => {
     await hooks.prompt({ sessionID: session.id, prompt: { text }, delivery })
     return session.model?.providerID
   }
-  return { ctx, session, children, accounts, models, lead, prompt, values, hooks, notices }
+  return { ctx, session, children, accounts, models, lead, prompt, values, hooks, notices, team, agents }
 }
 
 test("manual switching accepts dictated punctuation and rejects arbitrary options", async () => {
@@ -221,6 +238,9 @@ test("terminal transforms only standalone switches and passes Enter to normal su
   }
   const phrase = "Switch to G. P. T., extra high."
   assert.equal(enter(phrase), "/lead gpt xhigh")
+  assert.equal(enter("Save team fast with GPT and Claude."), "/team save fast gpt and claude")
+  assert.equal(enter("Show my teams."), "/team list")
+  assert.equal(enter("Explain how to delete team fast."), "Explain how to delete team fast.")
   for (const text of ["Have Claude lead a swarm to fix it.", "Run an arena.", "Hi!", "/lead auto"]) {
     assert.equal(enter(text), text)
   }
@@ -331,7 +351,139 @@ test("alias changes, removals and explicit Auto opt-in in an isolated install", 
   await assert.rejects(prompt("Fix it"), /No eligible/)
   await lead("alpha")
   assert.equal(session.model.providerID, "claude-agent")
+  await assert.rejects(prompt("Run an arena with GPT and Claude minus Claude to compare this."), /at least two/)
+  await assert.rejects(prompt("Run an arena minus Claude to compare this."), /excluded/)
+  await assert.rejects(prompt("Have Alpha lead a swarm without Claude to fix this."), /excluded/)
+  await lead("auto")
+  await assert.rejects(prompt("Run a swarm without Claude to fix this."), /No eligible Auto lead/)
   saveRoster(orig, changed)
   await assert.rejects(lead("alpha"))
   assert.equal(accounts[2].method, "external")
+})
+
+async function withTeam(adapter) {
+  const state = await setup(adapter)
+  state.models.push({ ...state.models[1], providerID: "github-copilot", id: "gpt-5.3-codex" })
+  state.accounts.push({ type: "credential", method: "oauth" })
+  const submit = async (text, delivery) => {
+    const prompt = { text }
+    await state.hooks.prompt({ sessionID: state.session.id, prompt, delivery })
+    return prompt.text
+  }
+  // OpenCode submits the expanded command body to its prompt hook.
+  const slash = async (workflow, args) => {
+    const file = await readFile(new URL("../commands/" + workflow + ".md", import.meta.url), "utf8")
+    return submit(file.split("---\n").at(-1).replace("$ARGUMENTS", () => args).trim())
+  }
+  return { ...state, submit, slash }
+}
+
+test("slash and voice select real independent workers for every team workflow", async () => {
+  const { slash, submit, lead, session } = await withTeam()
+  await lead("neon")
+  for (const name of ["swarm", "arena", "audit", "council"]) {
+    const args = "with all five to check ./Login.ts. Keep $& intact."
+    const text = await slash(name, args)
+    assert.equal(text, await submit("Run the " + name + " " + args))
+    assert.match(text, /panel-neon, panel-gpt, panel-claude, panel-grok, panel-copilot/)
+    assert.match(text, /independent subagent/)
+    assert.match(text, /check \.\/Login\.ts\. Keep \$& intact\.$/)
+    assert.equal(session.model.providerID, "google-ai-plan")
+    assert.equal(session.agent, name === "swarm" ? "neon-build" : "neon-panel")
+  }
+  assert.match(await slash("swarm", "fix this"), /fresh panel-grok reviewer/)
+  assert.match(await slash("swarm", "led by Claude to implement this"), /fresh panel-grok reviewer/)
+  assert.equal(session.model.providerID, "claude-agent")
+})
+
+test("team settings are shared across sessions, scoped by flow and distinct from manual leads", async () => {
+  const { team, session, slash, submit, notices, lead } = await withTeam()
+  await team("save fast GPT and Claude")
+  await team("default swarm fast")
+  await team("lead Grok")
+  await team("list")
+  assert.match(notices.at(-1), /fast · gpt, claude/)
+  assert.equal(session.model, undefined)
+  const other = await withTeam()
+  assert.match(await other.submit("Run a swarm to fix the API."), /panel-gpt, panel-claude\./)
+  assert.equal(other.session.model.providerID, "xai")
+  assert.match(await slash("arena", "compare"), /panel-grok/)
+  assert.equal(session.model.providerID, "xai")
+  await lead("neon")
+  assert.match(await slash("swarm", "fix this"), /panel-gpt, panel-claude\./)
+  assert.equal(session.model.providerID, "google-ai-plan")
+  assert.match(await submit("Have Claude lead a swarm with all five minus GPT to fix it."), /panel-neon, panel-claude, panel-grok, panel-copilot/)
+  assert.equal(session.model.providerID, "claude-agent")
+  await team("reset swarm")
+  assert.match(await slash("swarm", "fix this"), /fresh panel-grok reviewer/)
+  await team("delete fast")
+  await assert.rejects(submit("Run a swarm with team fast to fix this."), /Unknown team/)
+  await assert.rejects(team("save bad GPT unknown"))
+})
+
+test("Auto stays inside requested providers, applies exclusions and omits its chosen worker only on request", async () => {
+  const { values, session, lead, submit } = await withTeam()
+  await lead("auto")
+  const roster = await submit("Run a swarm with all five minus GPT to fix SQL.")
+  assert.equal(session.model.providerID, "google-ai-plan")
+  assert.doesNotMatch(roster, /panel-gpt/)
+  assert.match(roster, /panel-neon/)
+  await assert.rejects(submit("/arena compare options", "queue"), /between tasks/)
+  const shorter = await submit("Run a swarm with all five without the lead to fix SQL.")
+  assert.equal(session.model.providerID, "openai")
+  assert.doesNotMatch(shorter, /panel-gpt/)
+  assert.match(shorter, /panel-neon/)
+  await submit("Run an arena with Claude and Grok to compare UI.")
+  assert.equal(session.model.providerID, "claude-agent")
+  assert.equal(values.get("auto:s").pool.copilot, undefined)
+  await assert.rejects(submit("Run a swarm with GPT and Claude without the lead to fix SQL."), /at least two/)
+  assert.equal(session.model.providerID, "claude-agent")
+})
+
+test("exclusions block named, currently selected and default leads before dispatch", async () => {
+  const { submit, ctx, session, lead } = await withTeam()
+  await assert.rejects(submit("Run a swarm with all five without Neon to fix SQL."), /excluded/)
+  assert.equal(session.model, undefined)
+  ctx.model.default = async () => ({ data: undefined })
+  await assert.rejects(submit("Run a swarm with all five to fix SQL."), /Choose an active/)
+  await lead("gpt")
+  await assert.rejects(submit("Have Claude lead an audit with all five except Claude to check this."), /excluded/)
+  await assert.rejects(submit("Run an audit with all five minus OpenAI to check this."), /excluded/)
+  await assert.rejects(submit("Run a swarm with all five minus Mystery to fix SQL."))
+  await assert.rejects(submit("Run a swarm with all five minus GPT to fix SQL.", "queue"))
+  assert.equal(session.model.providerID, "openai")
+  assert.equal(session.agent, undefined)
+})
+
+test("team preview and validation do not activate agents, reveal the task or save its text", async () => {
+  const { team, submit, session, agents, models, values, notices } = await withTeam()
+  await team("preview arena with all five led by Neon to evaluate PRIVATE")
+  assert.match(notices.at(-1), /arena.*google-ai-plan.*neon, gpt, claude, grok, copilot/)
+  assert.doesNotMatch(notices.at(-1), /PRIVATE/)
+  assert.equal(values.size, 0)
+  assert.equal(session.model, undefined)
+  agents.pop()
+  await assert.rejects(submit("Have GPT lead a swarm with all five to fix it."), /panel-copilot/)
+  models[1].enabled = false
+  await assert.rejects(submit("Run a swarm with GPT and Claude to fix it."), /panel-gpt/)
+  agents[0].model = agents[2].model
+  await assert.rejects(submit("Run an arena with Neon and Claude to compare."), /panel-neon/)
+  assert.equal(session.agent, undefined)
+  assert.equal(session.model, undefined)
+})
+
+test("subagent hook blocks model overrides and off-team workers, then releases the next task", async () => {
+  const { submit, hooks, ctx, session, agents } = await withTeam()
+  const invoke = input => hooks["execute.before"]({ sessionID: session.id, tool: "subagent", input })
+  await submit("Run a swarm with GPT and Claude to test this.")
+  await invoke({ agent: "panel-gpt" })
+  await assert.rejects(invoke({ agent: "panel-grok" }))
+  await assert.rejects(invoke({ agent: "panel-gpt", model: "xai/grok-4.7" }))
+  await assert.rejects(invoke({ agent: "panel-gpt", sessionID: "other" }))
+  const get = ctx.session.get
+  ctx.session.get = async input => input.sessionID === "sub" ?
+    { agent: "panel-gpt", parentID: "s", model: agents[1].model } : get(input)
+  await invoke({ agent: "panel-gpt", sessionID: "sub" })
+  await submit("Run a swarm to fix this.")
+  await invoke({ agent: "panel-grok" })
 })

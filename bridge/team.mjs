@@ -1,59 +1,35 @@
 import { intent, opening } from "../core/intent.mjs"
 import { choose, classify } from "../core/routing.mjs"
+import { selectTeam } from "../core/team.mjs"
 import { routes } from "./guard.mjs"
 
 const all = Object.keys(routes)
-const panel = ["gpt", "claude", "grok"]
 const help = 'Name a task, e.g. “Have Claude lead a swarm to fix login” or “Run an arena with all five to compare A and B”.'
 
 // Parse the routing clause only. Never search a task or a quoted file for a new command.
-export function plan(request, context = "") {
+export function plan(request, context = "", config) {
   if (typeof request !== "string" || typeof context !== "string" || request.length > 8000 || context.length > 16000)
     throw Error("Use a short request and at most 16,000 characters of relevant project context.")
   const text = request.trim().replace(/^\/(arena|swarm)\b/i, "Run $1")
   const instruction = text.replace(opening, "")
   const preview = /^(?:preview|dry[ -]run)\s+/i
   const parsed = intent(instruction.replace(preview, "Run "))
-  if (!parsed?.workflow) throw Error(help)
+  if (!["swarm", "arena"].includes(parsed?.workflow)) throw Error(help)
   const { workflow } = parsed
-  let task = parsed.task.trim()
-  let [lead, effort] = (parsed.lead || "auto").split(" ")
-  let members
-  task = task.replace(/^((?:using|with|across) all (?:five|5)),\s+(?:and\s+)?/i, "$1: ")
-  const team = /^(?:using|with|across)\s+(.+?)(?:\s+(?:to|for|on|about)\s+|(?=\s+led by\b)|[.?!]\s+(?![pt]\.)|:\s*|$)/i.exec(task)
-  if (team) {
-    const spec = team[1].replace(/[.!?]+$/, "")
-    if (/^(?:all\s+)?(?:five|5)(?:\s+(?:of (?:my|the) )?(?:agents|subscriptions|models|providers))?$/i.test(spec)) {
-      members = all
-    } else {
-      const names = spec.split(/\s*(?:,\s*(?:and\s+)?|\band\b|\+)\s*/i)
-      const selected = names.map(n => intent("Switch to " + n)?.lead)
-      if (selected.some(n => !all.includes(n))) throw Error("Unrecognized team. " + help)
-      if (selected.length === 1) {
-        if (lead !== "auto" && selected[0] !== lead) throw Error("Conflicting leads. " + help)
-        lead = selected[0]
-      } else members = [...new Set(selected)]
-    }
-    task = task.slice(team[0].length).trim()
-  }
-  if (members && /^led by\b/i.test(task)) {
-    const selection = intent("Run an " + workflow + " " + task)
-    if (!selection?.lead || lead !== "auto") throw Error(help)
-    ;[lead, effort] = selection.lead.split(" ")
-    task = selection.task
-  }
-  if (/^led by\b/i.test(task) || /^(?:to|for|on|about)[.?!]*$/i.test(task)) throw Error(help)
-  if (!task && !context.trim()) throw Error(help)
-  if (!task) task = "Use the supplied project brief."
+  const [requested, level] = parsed.lead?.split(" ") || []
+  const team = selectTeam(workflow, parsed.task, requested, config)
+  if (requested && team.explicitLead && requested !== team.lead) throw Error("Conflicting leads. " + help)
+  const task = team.task || (context.trim() && "Use the supplied project brief.")
+  if (!task) throw Error(help)
+  let { lead = "auto", workers, excluded } = team
   if (lead === "auto") {
-    const candidates = members && members !== all ? members : all.filter(n => n !== "copilot")
-    lead = choose(classify(task, undefined, workflow), candidates).name
+    const options = team.restrictAuto ? workers : all.filter(n => n !== "copilot" && !excluded.includes(n))
+    lead = choose(classify(task, undefined, workflow), options)?.name
   }
-  if (!all.includes(lead)) throw Error(help)
-  // A separate blind proposal from the same subscription is fine in a small panel.
-  const workers = members?.length >= 3 ? members.filter(n => n !== lead) : members || panel
-  if (workers.length < 2) throw Error("Choose at least two distinct participants.")
-  return { workflow, lead, effort, workers, task, context, preview: preview.test(instruction) }
+  if (!all.includes(lead) || excluded.includes(lead)) throw Error(help)
+  if (team.omitLead) workers = workers.filter(n => n !== lead)
+  if (workers.length < 2) throw Error("Choose at least two distinct workers.")
+  return { workflow, lead, effort: team.effort || level, workers, task, context, excluded, preview: preview.test(instruction) }
 }
 
 const jobs = [
@@ -61,6 +37,7 @@ const jobs = [
   "Check interfaces and edge cases. Supply targeted tests or a second angle.",
   "Look for failure cases and verify assumptions. Recommend corrections.",
   "Review usability, scope, and maintainability. Suggest simplifications.",
+  "Check the proposed goal against likely user needs. Suggest a minimal rollout and a way to measure success.",
 ]
 
 export async function runTeam(plan, run, signal) {

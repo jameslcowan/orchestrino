@@ -1,12 +1,20 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { setImmediate } from "node:timers/promises"
 import { plan, runTeam } from "../bridge/team.mjs"
+
+// Ignore any teams the developer has saved on this machine.
+const home = mkdtempSync(join(tmpdir(), "orchestrino-worker-tests-"))
+process.env.XDG_CONFIG_HOME = home
+test.after(() => rmSync(home, { recursive: true, force: true }))
 
 const five = { neon: "Gemini", gpt: "Chat GPT", claude: "Opus", grok: "Grok", copilot: "GitHub Co-Pilot" }
 const signal = () => new AbortController().signal
 
-test("each dictated lead runs last with all five participating exactly once", async () => {
+test("each dictated lead runs last after all five independent workers", async () => {
   for (const [lead, alias] of Object.entries(five)) {
     const route = plan(`Okay, have ${alias} lead a swarm with all five to fix login.`)
     const calls = []
@@ -16,7 +24,7 @@ test("each dictated lead runs last with all five participating exactly once", as
     }, signal())
     assert.equal(route.task, "fix login.")
     assert.equal(calls.at(-1), lead)
-    assert.deepEqual(calls.toSorted(), Object.keys(five).sort())
+    assert.deepEqual(calls.slice(0, -1).toSorted(), Object.keys(five).sort())
   }
 })
 
@@ -30,7 +38,7 @@ test("explicit teams retain the requested order and constrain automatic lead sel
   assert.deepEqual(pair.workers, ["copilot", "claude"])
   const swarm = plan("/swarm across all 5 of my subscriptions: Implement UI")
   assert.equal(swarm.lead, "claude")
-  assert.deepEqual(swarm.workers, ["neon", "gpt", "grok", "copilot"])
+  assert.deepEqual(swarm.workers, ["neon", "gpt", "claude", "grok", "copilot"])
   assert.equal(plan("Run an arena led by Grok to compare options").lead, "grok")
 })
 
@@ -142,10 +150,62 @@ test("speech punctuation, group before lead, and safe previews", () => {
   const preview = plan("Could you preview a swarm with all five led by Grok to fix the app?")
   assert.equal(preview.preview, true)
   assert.equal(preview.lead, "grok")
-  assert.equal(preview.workers.length, 4)
+  assert.equal(preview.workers.length, 5)
   assert.equal(preview.task, "fix the app?")
   assert.equal(plan("Run an arena with all five. Compare these.").task, "Compare these.")
   assert.equal(plan("Can you run an arena with all five, and compare these?").task, "compare these?")
-  assert.equal(plan("Run an arena with GPT, Claude and Copilot. Compare A and B.").workers.length, 2)
+  assert.equal(plan("Run an arena with GPT, Claude and Copilot. Compare A and B.").workers.length, 3)
   assert.throws(() => plan("Run a swarm with all five led by Mercury to fix login"))
+})
+
+test("all five means five independent workers, then a fresh judgment, even when Neon leads", async () => {
+  for (const workflow of ["arena", "swarm"]) {
+    const route = plan("Have Neon lead a " + workflow + " with all five to compare these layouts")
+    const calls = []
+    await runTeam(route, async (name, prompt) => {
+      calls.push({ name, prompt })
+      return "candidate reply " + calls.length
+    }, signal())
+    assert.deepEqual(calls.map(c => c.name), ["neon", "gpt", "claude", "grok", "copilot", "neon"])
+    assert.equal(new Set(calls.slice(0, 5).map(c => c.prompt)).size, workflow === "arena" ? 1 : 5)
+    for (const call of calls.slice(0, 5)) assert.doesNotMatch(call.prompt, /candidate reply|undefined/)
+    for (let i = 1; i <= 5; i++) assert.match(calls[5].prompt, new RegExp("candidate reply " + i))
+  }
+})
+
+test("explicit exclusions apply to workers and Auto, lead-only removes one worker", () => {
+  for (const exclude of ["except", "except for", "excluding", "without", "minus", "but not"]) {
+    const team = plan("Run an arena with all five " + exclude + " Neon and ChatGPT to compare these.")
+    assert.equal(team.lead, "claude")
+    assert.deepEqual(team.workers, ["claude", "grok", "copilot"])
+    assert.equal(team.task, "compare these.")
+  }
+  const team = plan("Have Neon lead an arena with all five, without the lead to compare options.")
+  assert.equal(team.lead, "neon")
+  assert.deepEqual(team.workers, ["gpt", "claude", "grok", "copilot"])
+  const tail = plan("Run a swarm with all five to design a landing page, minus Claude and Grok.")
+  for (const suffix of ["exclude GPT.", "minus G.P.T.", "without ChatGPT"]) {
+    assert.equal(plan("Run a swarm with all five to fix login, " + suffix).workers.includes("gpt"), false)
+  }
+  assert.equal(tail.lead, "neon")
+  assert.deepEqual(tail.workers, ["neon", "gpt", "copilot"])
+  assert.equal(tail.task, "design a landing page")
+  assert.throws(() => plan("Have Claude lead a swarm with all five minus Claude to review this."), /excluded/)
+  assert.throws(() => plan("Run an arena with all five minus Mercury to compare these."))
+  assert.throws(() => plan("Run an arena with all five minus GPT, Grok, Neon and Claude to compare."))
+  assert.throws(() => plan("Run an arena with team made-up to compare A and B."))
+  assert.deepEqual(plan('Run an arena with all five to discuss "without Claude"').workers, Object.keys(five))
+})
+
+test("lead and per-workflow defaults are independent of one-off choices", () => {
+  const config = { teams: { all: Object.keys(five), standard: ["gpt", "claude", "grok"], fast: ["gpt","copilot"] },
+    defaults: { swarm: "fast" }, lead: "grok" }
+  const route = text => plan(text, "", config)
+  assert.equal(route("Run a swarm to edit the stylesheet").lead, "grok")
+  assert.deepEqual(route("Run an arena to compare changes").workers, config.teams.standard)
+  assert.deepEqual(route("Have Neon lead an arena with team fast to compare").workers, ["gpt", "copilot"])
+  assert.equal(route("Run an arena with all five led by Claude to compare").lead, "claude")
+  assert.deepEqual(route("Run a swarm with all five minus GPT to test").workers, ["neon","claude","grok","copilot"])
+  assert.deepEqual(route("Run a swarm to edit").workers, ["gpt","copilot"])
+  assert.throws(() => route("Run a swarm with all five minus Grok to test"), /excluded/)
 })

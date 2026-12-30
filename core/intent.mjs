@@ -28,7 +28,7 @@ function selection(text, known) {
   // "Have Claude run a swarm" is explicit. "Use Claude for code" is ambiguous.
   const run = rest.replace(/^to +/i, "")
   if (!direct && !role.test(rest)) {
-    if (/^(?:run|start|launch|spin up) (?:an? |the )?(?:arena|swarm)\b/i.test(run)) return { lead, rest: run }
+    if (/^(?:run|start|launch|spin up) (?:an? |the )?(?:arena|swarm|audit|council)\b/i.test(run)) return { lead, rest: run }
     return
   }
   rest = rest.replace(role, "")
@@ -44,9 +44,10 @@ const launch = /^(?:(?:run|start|launch|do|use|kick off|spin up|try|i want|i['�
 function workflow(text, known, afterLead = false) {
   const action = launch.exec(text)
   const input = action ? text.slice(action[0].length) : text
-  const match = /^(?:(an?|the|this) )?(swarm|arena)\b/i.exec(input)
+  const match = /^(?:(an?|the|this) )?(swarm|arena|audit|council)\b/i.exec(input)
   if (!match || (!action && !afterLead && match[1])) return
   const name = match[2].toLowerCase()
+  if (!action && !afterLead && (name === "audit" || name === "council")) return
   let rest = input.slice(match[0].length)
   const result = { workflow: name, task: "" }
   if (!afterLead && /^ (?:with|led by) /i.test(rest)) {
@@ -59,7 +60,7 @@ function workflow(text, known, afterLead = false) {
   if (!action && !afterLead && /^\s*\?/.test(rest)) return
   if (ended(rest)) return result
   if (/^\s*(?:or|and|of|if|unless|instead|command|mode|is|means)\b/i.test(rest)) return
-  if (!action && !afterLead && !/^(?:[,:]| (?:on|to|for|this|that|it)\b)/i.test(rest)) return
+  if (!action && !afterLead && !/^(?:[,:]| (?:on|to|for|this|that|it|with|using|minus|except|without|excluding)\b)/i.test(rest)) return
   const task = rest.replace(/^(?:\s*[:,.]\s+|\s*[:，]\s*|\s+[-–—] )?\s*(?:(?:on|to|for|about)\s+)?/i, "").trim()
   if (task) return { ...result, task }
 }

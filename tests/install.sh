@@ -32,7 +32,12 @@ bash install.sh --claude-search --lead
 for f in commands/*.md agents/neon-*.md; do
   if grep -q '^model:' "$cfg/$f"; then exit 1; fi
 done
-plugins=(core/{routing,intent}.mjs plugins/neon-requests/usage.mjs plugins/lead.js plugins/neon-requests/{roster,intent,menu,tui}.js)
+plugins=(core/{routing,intent,team,preferences}.mjs plugins/neon-requests/usage.mjs plugins/lead.js plugins/neon-requests/{roster,intent,menu,tui}.js)
+grep -q '^model: google-ai-plan/gemini-4-neon$' "$cfg/agents/panel-neon.md"
+for lead in neon-panel neon-build; do
+  grep -q 'resource: "panel-neon", effect: allow' "$cfg/agents/$lead.md"
+  grep -q 'resource: "panel-copilot", effect: ask' "$cfg/agents/$lead.md"
+done
 for f in agents/panel-*.md agents/source-*.md "${plugins[@]}"; do cmp "$f" "$cfg/$f"; done
 expected=(agents/*.md commands/*.md opencode.jsonc "${plugins[@]}")
 [[ $(wc -l < "$cfg/.opencode-neon-files") -eq ${#expected[@]} ]]

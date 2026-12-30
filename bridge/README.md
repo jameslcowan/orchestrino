@@ -13,7 +13,9 @@ Use your usual dictation shortcut. The client receives text and may ask for tool
 - “Run an arena with all five to compare the two designs.”
 - “Check my Orchestrino sign-ins.”
 
-Name participants immediately after **swarm** or **arena**. **All five** means four parallel proposals and one lead. Otherwise the default panel is GPT, Claude and Grok. A lead can also contribute a separate proposal. Auto chooses by task, usually Neon for an arena. Naming a lead applies to this run and keeps the current chat model.
+Name participants immediately after **swarm** or **arena**. **All five** means five parallel workers, followed by a fresh lead session. The lead subscription is used twice. Include “without the lead” to use the previous four-worker behavior. The default panel remains GPT, Claude and Grok unless you change it. The chat client stays in charge of edits.
+
+Use [team settings](../ROUTING.md#teams) for permanent choices. Say “Show my teams” or run `node bridge/index.mjs team list`. Use `orchestrino_team` only for explicit settings requests, and `orchestrino_run` for a single workflow. Restart clients after upgrading the bridge to refresh tool discovery.
 
 ## What leaves your machine
 

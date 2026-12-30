@@ -1,3 +1,4 @@
+import { teamRequest } from "../../core/preferences.mjs"
 import { registerMenu } from "./menu.js"
 import { intent, view } from "./intent.js"
 
@@ -25,6 +26,11 @@ export default {
               input.setText("")
               ctx.keymap.dispatch(target)
               return
+            }
+            const management = teamRequest(input.plainText)
+            if (management && !input.plainText.trimStart().startsWith("/")) {
+              input.setText(management)
+              return false
             }
             const request = intent(input.plainText)
             if (request?.lead && request.task === undefined) {

@@ -64,44 +64,48 @@
           <button aria-controls="swarm" aria-pressed="false">Swarm</button>
         </div>
       </div>
-      <article id="arena" data-duration="80.315">
-        <p class="sub">In an arena, agents propose answers independently. Here, Neon judged four anonymous proposals. No files changed.</p>
+      <article id="arena" data-duration="60.759">
+        <p class="sub">Five agents made independent proposals. A fresh Neon session judged all five without seeing their names, including the proposal from Neon’s own worker.</p>
         <div class="record">
           <div class="quote">
-            <span>Orchestrino vs. Quota Boss · Shortened prompt</span>
-            <blockquote>“Have Neon lead an arena with all five to compare Orchestrino and Quota Boss. What should we adopt while keeping Orchestrino lean?”</blockquote>
+            <span>Orchestrino vs. Quota Boss</span>
+            <blockquote>“Have Neon lead an arena with all five to choose the smallest improvement Orchestrino should adopt from Quota Boss. What should we skip?”</blockquote>
           </div>
           <div class="music">
             <div class="transport" hidden>
               <button class="start"><svg class="icon play"><use href="#triangle"/></svg><span>Play run</span></button>
-              <span>10× replay</span><span class="time">0:00 / 1:20</span>
+              <span>10× replay</span><span class="time">0:00 / 1:01</span>
             </div>
             <div class="tracks">
-              <details data-start="0" data-end="9.857">
-                <summary><img src="assets/openai.svg" alt="">ChatGPT<span class="bar"></span><small>9.9s</small></summary>
-                <p>Explain which sign-ins are usable before dispatch. Reuse those reasons in previews and keep an explicit lead binding, even when it’s blocked.</p>
+              <details data-start="0" data-end="24.932">
+                <summary><img src="assets/gemini.svg" alt="">Neon<span class="bar"></span><small>24.9s</small></summary>
+                <p><strong>Worker.</strong> Check Node, OpenCode, the skill installation and local sign-ins. Suggest a fix for each problem without spending quota on live tests.</p>
               </details>
-              <details data-start=".156" data-end="7.508">
-                <summary><img src="assets/claude.svg" alt="">Claude<span class="bar"></span><small>7.4s</small></summary>
-                <p>Build a read-only setup check. Give each blocked account one reason and one fix, using the same checks that authorize runs. Test that no secrets appear and no model requests fire.</p>
+              <details data-start=".093" data-end="6.767">
+                <summary><img src="assets/openai.svg" alt="">ChatGPT<span class="bar"></span><small>6.7s</small></summary>
+                <p>Explain why each agent was selected or excluded in the existing preview. Label explicit choices and use information the router already has.</p>
               </details>
-              <details data-start=".106" data-end="53.590">
-                <summary><img src="assets/grok.svg" alt="">Grok<span class="bar"></span><small>53.5s</small></summary>
-                <p>Consider remaining usage and reset times when picking an automatic lead. Ignore unreliable readings and always honor an explicit choice.</p>
+              <details data-start=".077" data-end="7.953">
+                <summary><img src="assets/claude.svg" alt="">Claude<span class="bar"></span><small>7.9s</small></summary>
+                <p>Extend the existing status check. Replace a generic blocked message with one reason and one manual fix for each sign-in. Test that the output never exposes secrets.</p>
               </details>
-              <details data-start=".032" data-end="9.474">
-                <summary><img src="assets/githubcopilot.svg" alt="">Copilot<span class="bar"></span><small>9.4s</small></summary>
-                <p>Pair a diagnostic report with an explanation of why each model was selected or excluded. Keep a short handoff note for switching clients as an optional follow-up.</p>
+              <details data-start=".144" data-end="36.378">
+                <summary><img src="assets/grok.svg" alt="">Grok<span class="bar"></span><small>36.2s</small></summary>
+                <p>Let users save a short local handoff with the goal, constraints, open items and lead. A different coding client could then continue without copying the full chat.</p>
               </details>
-              <details class="lead" data-start="53.995" data-end="80.315" open>
-                <summary><img src="assets/gemini.svg" alt="">Neon <b>Lead</b><span class="bar"></span><small>26.3s</small></summary>
-                <p><strong>Neon picked Claude’s proposal.</strong> Borrow Quota Boss’s setup diagnostics. Show one reason and one fix for each blocked sign-in, then explain skipped providers in previews. These features are proposed.</p>
+              <details data-start=".186" data-end="10.006">
+                <summary><img src="assets/githubcopilot.svg" alt="">Copilot<span class="bar"></span><small>9.8s</small></summary>
+                <p>Offer a report with machine-readable status codes. Distinguish a blocked account from a temporarily unavailable provider or one excluded from the team.</p>
+              </details>
+              <details class="lead" data-start="36.513" data-end="60.759" open>
+                <summary><img src="assets/gemini.svg" alt="">Neon <b>Lead</b><span class="bar"></span><small>24.2s</small></summary>
+                <p><strong>Neon picked proposal one.</strong> It came from the separate Neon worker. Start with a local setup check that gives one reason and one fix per problem. Add routing explanations next. These are recommendations for future work.</p>
               </details>
             </div>
             <div class="caption">Select an agent to read a summary. Timings come from the recorded run.</div>
           </div>
         </div>
-        <p class="source">Source notes came from <a href="https://github.com/jameslcowan/orchestrino/tree/467c5ee81b4122bad6254b1d3a2c6f472827a25f">Orchestrino</a> and <a href="https://github.com/CrazyToto/quota-boss/tree/2a9ceeb9dde5825f0b71b3bac52c49b5e9b49750">Quota Boss</a>. This replay uses no model calls.</p>
+        <p class="source">This run used the new five-worker mode and source notes from <a href="https://github.com/jameslcowan/orchestrino/tree/467c5ee81b4122bad6254b1d3a2c6f472827a25f">Orchestrino</a> and <a href="https://github.com/CrazyToto/quota-boss/tree/2a9ceeb9dde5825f0b71b3bac52c49b5e9b49750">Quota Boss</a>. This replay uses no model calls.</p>
       </article>
       <article id="swarm" data-duration="13.838">
         <p class="sub">A swarm splits a task. ChatGPT planned this demo, Copilot defined the checks, and Claude combined their work. Codex edited and tested the files.</p>
@@ -135,6 +139,12 @@
         <p class="source">The team worked from a brief covering the artwork, install paths and static hosting. Playback runs in your browser.</p>
       </article>
       <details class="build">
+        <summary>Choose your team</summary>
+        <p><strong>Leave someone out.</strong> Say “Have Neon lead a swarm with all five minus Grok and Copilot to review this change.” To reserve the lead for judging, say “Run an arena with all five without the lead to compare designs.”</p>
+        <p><strong>Save a team.</strong> Say “Save team fast with GPT, Claude and Copilot.” Then say “Set my default swarm team to fast.” Change the default any time, or say “Reset my swarm team.”</p>
+        <p><a href="https://github.com/jameslcowan/orchestrino/blob/main/ROUTING.md#teams">Team commands and defaults</a></p>
+      </details>
+      <details class="build">
         <summary>How we built this page</summary>
         <p><strong>Orchestrino.</strong> We used <a href="https://github.com/jameslcowan/orchestrino/blob/main/bridge/SKILL.md">the same skill you can install</a> to run the comparison and plan the site. Select Swarm above to see how Claude suggested turning the musical score into a timeline.</p>
         <p><strong>Frontend design.</strong> The frontend-design skill guided the layout. We paired an original conductor illustration with five blue staff lines and turned the agents’ recorded start and finish times into selectable tracks.</p>
@@ -167,7 +177,7 @@ bash bridge/install.sh</code></pre>
             <details class="try">
               <summary>Try a preview first</summary>
               <p>Type or dictate “Preview an arena with all five to compare two CLI designs.”</p>
-              <samp>Preview · arena · lead neon · workers gpt, claude, grok, copilot · no model calls</samp>
+              <samp>Preview · arena · lead neon · workers neon, gpt, claude, grok, copilot · 5 workers + 1 lead (neon twice) · no model calls</samp>
               <p>The preview shows the team without dispatching a task. Your chat client may still use its own quota.</p>
             </details>
           </article>
