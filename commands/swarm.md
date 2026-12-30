@@ -1,5 +1,5 @@
 ---
-description: "Split a task across specialists. Neon integrates and verifies changes."
+description: "Split a task across specialists. The lead integrates and verifies changes."
 agent: neon-build
 model: google-ai-plan/gemini-4-neon#xhigh
 subagent: false

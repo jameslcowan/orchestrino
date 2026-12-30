@@ -24,4 +24,16 @@ if bash install.sh --claude-search 2>/dev/null; then exit 1; fi
 ln -s "$tmp/nonexistent" "$cfg/agents/panel-gpt.md"
 if bash install.sh 2>/dev/null; then exit 1; fi
 [[ ! -e "$tmp/nonexistent" ]]
+
+export OPENCODE_CONFIG_DIR="$tmp/switchable"
+cfg=$OPENCODE_CONFIG_DIR
+bash install.sh --lead --claude-search
+bash install.sh --claude-search --lead
+for f in commands/*.md agents/neon-*.md; do
+  if grep -q '^model:' "$cfg/$f"; then exit 1; fi
+done
+for f in agents/panel-*.md agents/source-*.md plugins/lead.js; do cmp "$f" "$cfg/$f"; done
+[[ $(wc -l < "$cfg/.opencode-neon-files") -eq 17 ]]
+bash install.sh --remove
+[[ -z $(find "$cfg" -type f -print -quit) ]]
 echo 'Installer checks passed.'
