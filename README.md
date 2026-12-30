@@ -1,6 +1,6 @@
-# OpenCode Neon
+# Orchestrino
 
-Gemini 4 Neon coordinates GPT, Claude and Grok. Only Neon edits files.
+Conduct a team of AI coding agents from one OpenCode prompt. Gemini 4 Neon coordinates GPT, Claude and Grok and handles all edits.
 
 | Command | Result |
 |---|---|
@@ -14,8 +14,8 @@ Gemini 4 Neon coordinates GPT, Claude and Grok. Only Neon edits files.
 Connect Google AI Ultra, ChatGPT, Claude Agent and xAI in [OpenCode](https://opencode.ai/docs/providers/). Tested on 2.6.7.
 
 ```sh
-git clone https://github.com/jameslcowan/opencode-neon.git
-cd opencode-neon
+git clone https://github.com/jameslcowan/orchestrino.git
+cd orchestrino
 bash install.sh
 opencode reload
 ```
