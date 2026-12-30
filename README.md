@@ -1,46 +1,38 @@
 # Orchestrino
 
-Run a swarm or arena from Claude Code, Codex or [OpenCode](https://opencode.ai/).
+Coordinate coding agents from **Claude Code, Codex or [OpenCode](https://opencode.ai/)**. Pick a lead or let Orchestrino choose by task.
 
-## Claude Code & Codex
+- **Swarm** splits the work across agents. One agent applies and tests the changes.
+- **Arena** compares independent proposals and picks a winner or tie. No edits.
 
-Type or dictate **“Have Neon lead an arena with all five to compare these designs.”**
+## Setup
 
-Use your OpenCode subscription sign-ins for Neon, ChatGPT, Claude, Grok and GitHub Copilot. The bridge stops on unverified routes. No API-key fallback. Provider usage limits and paid overages still apply.
+Connect your subscriptions in OpenCode with `/connect`, then clone the repo.
 
 ```sh
 git clone https://github.com/jameslcowan/orchestrino.git
 cd orchestrino
-bash bridge/install.sh
 ```
 
-Linux · Node 22+ · OpenCode 2.6.7. Restart your client. [Routing, privacy and removal](bridge/README.md)
+### Claude Code & Codex
 
-- **Swarm** splits a task. Your current client applies and tests requested edits.
-- **Arena** compares independent proposals. A named lead or Auto judges them.
+On Linux with Node 22+ and OpenCode 2.6.7, run `bash bridge/install.sh`. Restart your client, then type or dictate a request.
 
-## OpenCode
+> Have Neon lead an arena with all five to compare these designs.
 
-Type or dictate **“Have Claude lead a swarm to fix the login bug.”** [Upgrading?](ROUTING.md#installation)
+> Have Claude lead a swarm with GPT and Copilot to fix the parser.
+
+Use Neon, ChatGPT, Claude, Grok and GitHub Copilot. The bridge stops if it can’t verify a subscription. No API-key fallback. Provider limits and paid overages still apply.
+
+[Previews, privacy and removal](bridge/README.md)
+
+### OpenCode
 
 ```sh
-# From the same checkout
 bash install.sh --lead
 opencode reload
 ```
 
-Connect GPT, Claude and Grok with `/connect`. Manage leads with `/leads`. Sharing history across providers can consume credits.
+Use `/leads` to manage providers, `/lead auto` to route tasks and `/stats` or `/limits` to check usage. The default panel uses GPT, Claude and Grok.
 
-| Command | What it does |
-|---|---|
-| `/lead auto` | Route each task. Rate results with `/lead good` or `/lead bad`. |
-| `/lead <name>` | Switch to `neon`, `gpt`, `claude`, `grok`, `copilot` or your alias. |
-| `/arena` | Compare three independent proposals. |
-| `/swarm` | Split the work, implement and verify. |
-| `/council` | Debate a decision. |
-| `/audit` | Find bugs, privacy risks and missing tests. |
-| `/research` | Check sources in parallel. |
-| `/delegate` | Ask one specialist. |
-| `/stats` · `/limits` | View activity and available quota resets. |
-
-[Routing, dictation and usage](ROUTING.md) · [Portable routing core](core/README.md)
+[All six workflows](ROUTING.md#workflows) · [Upgrades and routing](ROUTING.md) · [Routing core](core/README.md)
