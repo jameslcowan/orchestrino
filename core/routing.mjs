@@ -41,3 +41,15 @@ export function choose({ category, follow }, available, ratings = {}, order = pr
   if (name === follow) reason = "follow-up"
   return { name, reason }
 }
+
+// Explain the completed choice using local labels only. Do not retain the task or probe other providers.
+export function autoReason(category, { name, reason }, skipped) {
+  const why = { task: "first choice", availability: "next eligible choice", feedback: "project feedback",
+    "follow-up": "continuing the previous turn" }[reason]
+  const parts = [name, "Auto for " + (category === "plan" ? "planning" : category), why]
+  for (const candidate of priorities[category] ?? []) {
+    if (candidate === name) break
+    if (skipped.has(candidate)) parts.push("skipped " + candidate + " (" + skipped.get(candidate) + ")")
+  }
+  return parts.join(" · ")
+}

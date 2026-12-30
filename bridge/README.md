@@ -25,7 +25,7 @@ The bridge checks sign-in types, model IDs and provider settings before dispatch
 
 ## Maintenance
 
-- Check sign-ins with `node bridge/index.mjs status`. Preview routing with `node bridge/index.mjs preview "Run an arena with all five to compare A and B"`.
+- Check sign-ins with `node bridge/index.mjs status` or `/orchestrino-check` in OpenCode. Each blocked route gets a reason and a corrective action. Preview the lead, workers and reasons with `node bridge/index.mjs preview "Run an arena with all five to compare A and B"`.
 - If a route is blocked, check sign-ins, API-key environment variables, custom endpoints and compaction models. New OpenCode provider formats may need a guard update.
 - If Codex times out, set `tool_timeout_sec = 360` under `[mcp_servers.orchestrino]` in its user config. Headless clients must allow MCP requests through their approval policy.
 - Rerun the installer after updates. Remove with `bash bridge/install.sh --remove`. Local edits stop the installer for review.

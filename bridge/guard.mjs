@@ -23,14 +23,30 @@ const overrides = {
   copilot: /^(COPILOT_|GITHUB_COPILOT_|GH_TOKEN$|GITHUB_TOKEN$)/i,
 }
 
-function requireSafe(ok) {
-  if (!ok) throw new Error("Cannot verify a subscription-only route. Check the active sign-in and provider settings.")
+// Only these fixed messages may cross the bridge. Never echo catalog fields,
+// environment keys, native login details or an unexpected exception.
+const fixes = {
+  catalog: "Unrecognized route data. Run opencode reload and check the supported OpenCode version.",
+  env: "Provider environment override detected. Unset provider key and configuration variables for this client, then restart it.",
+  login: "Missing, ambiguous or expired sign-in. Reconnect the subscription in /connect.",
+  method: "Unexpected sign-in method. Use /connect to keep only subscription logins for this provider.",
+  claude: "Claude Code subscription unverified. Run claude auth login with a supported Claude account.",
+  provider: "Missing or custom provider. Restore the built-in OpenCode provider and reload.",
+  model: "Required model missing, disabled or ambiguous. Check /models and enable the built-in model.",
+  price: "Unexpected model pricing data. Check that /connect uses the subscription and verify the model in /models.",
+  settings: "Unsupported endpoint or settings. Restore the provider and model defaults and reload OpenCode.",
+  variant: "Missing or unsupported effort option. Restore the model's default variants and reload OpenCode.",
 }
 
-function one(list, match) {
-  requireSafe(Array.isArray(list))
+class RouteError extends Error {}
+function requireSafe(ok, issue = "settings") {
+  if (!ok) throw new RouteError("Cannot verify a subscription-only route.", { cause: issue })
+}
+
+function one(list, match, issue) {
+  requireSafe(Array.isArray(list), "catalog")
   const matches = list.filter(match)
-  requireSafe(matches.length === 1)
+  requireSafe(matches.length === 1, issue)
   return matches[0]
 }
 
@@ -49,25 +65,26 @@ function overlay(item, url, variant = false, legacy = false) {
 }
 
 export function checkRoute(name, catalog, env, claudeStatus) {
-  requireSafe(typeof name === "string" && Object.hasOwn(routes, name) && record(env))
+  requireSafe(typeof name === "string" && Object.hasOwn(routes, name) && record(env), "catalog")
   const { providerID, id } = routes[name]
-  const provider = one(catalog?.providers, p => p?.id === providerID)
-  const model = one(catalog?.models, m => m?.providerID === providerID && m.id === id)
-  const login = one(catalog?.integrations, i => i?.id === providerID)
-  requireSafe(!Object.keys(env).some(key => env[key] && overrides[name].test(key)))
-  requireSafe(!login.experimental?.status && Array.isArray(login.connections) && login.connections.length > 0)
+  requireSafe(!Object.keys(env).some(key => env[key] && overrides[name].test(key)), "env")
+  const login = one(catalog?.integrations, i => i?.id === providerID, "login")
+  requireSafe(!login.experimental?.status && Array.isArray(login.connections) && login.connections.length > 0 &&
+    login.connections.every(c => c && !c.status), "login")
   const method = name === "claude" ? "external" : "oauth"
-  requireSafe(login.connections.every(c => c?.type === "credential" && c.method === method && !c.status))
+  requireSafe(login.connections.every(c => c.type === "credential" && c.method === method), "method")
   if (name === "claude") {
     requireSafe(claudeStatus?.loggedIn === true && claudeStatus.authMethod === "claude.ai" &&
-      claudeStatus.apiProvider === "firstParty" && ["max", "pro", "team", "enterprise"].includes(claudeStatus.subscriptionType))
+      claudeStatus.apiProvider === "firstParty" && ["max", "pro", "team", "enterprise"].includes(claudeStatus.subscriptionType), "claude")
   }
 
   const [pkg, url] = endpoints[name]
-  requireSafe(provider.activation === "auto" && (provider.integrationID ?? providerID) === providerID)
-  requireSafe(provider.package === pkg && model.package === (name === "copilot" ? "@opencode/ai/providers/openai-compatible-responses" : pkg))
-  requireSafe(model.enabled === true && model.status === "active" && model.modelID === id)
-  if (["neon", "gpt", "claude"].includes(name)) requireSafe(Array.isArray(model.cost) && !model.cost.length)
+  const provider = one(catalog?.providers, p => p?.id === providerID, "provider")
+  const model = one(catalog?.models, m => m?.providerID === providerID && m.id === id, "model")
+  requireSafe(provider.activation === "auto" && (provider.integrationID ?? providerID) === providerID, "provider")
+  requireSafe(provider.package === pkg && model.package === (name === "copilot" ? "@opencode/ai/providers/openai-compatible-responses" : pkg), "provider")
+  requireSafe(model.enabled === true && model.status === "active" && model.modelID === id, "model")
+  if (["neon", "gpt", "claude"].includes(name)) requireSafe(Array.isArray(model.cost) && !model.cost.length, "price")
   // ChatGPT token sharing uses the API origin with OAuth and summary compaction.
   const legacy = name === "gpt" && provider.settings?.baseURL === codex
   if (name === "gpt" && !legacy) requireSafe(provider.settings?.compaction?.type === "summary" && provider.settings?.transport === "http")
@@ -80,12 +97,29 @@ export function checkRoute(name, catalog, env, claudeStatus) {
   const allowed = new Set(["low", "medium", "high", "xhigh"])
   if (name === "gpt" || name === "claude") allowed.add("max")
   if (name === "gpt") allowed.add("persistent")
-  requireSafe(Array.isArray(model.variants) && model.variants.length > 0)
+  requireSafe(Array.isArray(model.variants) && model.variants.length > 0, "variant")
   for (const v of model.variants) {
-    requireSafe(allowed.delete(v?.id))
+    requireSafe(allowed.delete(v?.id), "variant")
     overlay(v, undefined, true)
   }
   const defaultID = model.experimental?.defaultVariant
-  if (defaultID !== undefined) one(model.variants, v => v.id === defaultID)
+  if (defaultID !== undefined) one(model.variants, v => v.id === defaultID, "variant")
   return { providerID, id }
+}
+
+export function diagnostics(names, catalog, env, claudeStatus) {
+  const blocked = new Map()
+  for (const name of names) {
+    try { checkRoute(name, catalog, env, claudeStatus) }
+    catch (error) {
+      blocked.set(name, error instanceof RouteError ? fixes[error.cause] ?? fixes.catalog : fixes.catalog)
+    }
+  }
+  return blocked
+}
+
+export function report(blocked, names = Object.keys(routes)) {
+  return names.map(name => name + " · " + (blocked.has(name)
+    ? "blocked · " + blocked.get(name)
+    : "subscription sign-in verified")).join("\n")
 }

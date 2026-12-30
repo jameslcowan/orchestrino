@@ -2,7 +2,7 @@
 import { join, delimiter } from "node:path"
 import { homedir } from "node:os"
 import { serve } from "./mcp.mjs"
-import { routes } from "./guard.mjs"
+import { routes, report } from "./guard.mjs"
 import { teamCommand } from "../core/preferences.mjs"
 import { plan, runTeam } from "./team.mjs"
 import { preflight, run } from "./opencode.mjs"
@@ -18,14 +18,12 @@ async function handle(name, args, signal) {
   const task = name === "orchestrino_run" && plan(args.request, args.context)
   const names = task ? [...new Set([task.lead, ...task.workers])] : Object.keys(routes)
   const blocked = await preflight(names, signal)
-  if (!task) return names.map(n => n + " · " + (blocked.includes(n) ? "blocked" : "subscription sign-in verified")).join("\n") +
-    "\nPlan balances and paid overage settings are not visible. No API-key fallback."
-  if (blocked.length) throw Error("No calls made. Unverified subscription for " + blocked.join(", ") + ". Check /connect and remove key overrides.")
+  if (!task) return report(blocked) + "\nPlan balances and paid overage settings are not visible. No API-key fallback."
+  if (blocked.size) throw Error("No calls made. " + task.reason + "\n" + report(blocked, [...blocked.keys()]))
   if (args.dryRun || task.preview) return "Preview · " + task.workflow + " · lead " + task.lead +
     " · workers " + task.workers.join(", ") +
-    (task.excluded.length ? " · excluded " + task.excluded.join(", ") : "") +
     " · " + task.workers.length + " workers + 1 lead" +
-    (task.workers.includes(task.lead) ? " (" + task.lead + " twice)" : "") + " · no model calls"
+    (task.workers.includes(task.lead) ? " (" + task.lead + " twice)" : "") + " · no model calls\n" + task.reason
   return runTeam(task, run, signal)
 }
 

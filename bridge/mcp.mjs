@@ -20,7 +20,7 @@ const tools = [
   },
   {
     name: "orchestrino_status",
-    description: "Show current Orchestrino configuration and availability without calling models.",
+    description: "Check the five subscription routes and show a fix for each blocked route without calling models.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },

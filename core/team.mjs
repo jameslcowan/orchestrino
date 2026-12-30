@@ -20,7 +20,7 @@ export function selectTeam(workflow, input, lead, config = loadTeams()) {
   const { teams, defaults } = config
   const excluded = []
   let task = input.trim()
-  let workers, effort, explicitLead = false, omitLead = false
+  let workers, workerSource, effort, explicitLead = false, omitLead = false
   function assign(value) {
     if (!value || explicitLead) throw Error("Unknown or conflicting leads. " + help)
     ;[lead, effort] = value.split(" ")
@@ -41,15 +41,21 @@ export function selectTeam(workflow, input, lead, config = loadTeams()) {
       assign(selected?.task === undefined ? selected?.lead : undefined)
     } else {
       if (workers) throw Error("Choose a single team. " + help)
-      if (everyone.test(spec)) workers = teams.all
-      else if (/^(?:the )?team\s+/i.test(spec)) {
+      if (everyone.test(spec)) {
+        workers = teams.all
+        workerSource = "all five requested"
+      } else if (/^(?:the )?team\s+/i.test(spec)) {
         const key = spec.toLowerCase().replace(/^(?:the )?team\s+/, "")
         if (!Object.hasOwn(teams, key)) throw Error("Unknown team. Ask to show your teams.")
         workers = teams[key]
+        workerSource = "requested team " + key
       } else {
         const selected = names(spec, teams.all)
         if (selected.length === 1 && !/[,+]|\band\b/i.test(spec)) assign(selected[0])
-        else workers = selected
+        else {
+          workers = selected
+          workerSource = "workers named in request"
+        }
       }
     }
     task = task.slice(part[0].length).replace(/^[,.\s:!?]+/, "")
@@ -71,6 +77,9 @@ export function selectTeam(workflow, input, lead, config = loadTeams()) {
   const roster = workers || teams[defaults[workflow] || "standard"]
   const members = roster.filter(name => !excluded.includes(name) && !(omitLead && name === lead))
   if (members.length < 2) throw Error("Choose at least two distinct workers. Try 'with all five minus Grok'.")
-  return { task, workers: members, lead, effort, explicitLead, custom, excluded, omitLead,
+  workerSource ??= defaults[workflow] ? workflow + " default team " + defaults[workflow] : "standard worker team"
+  const workerReason = [workerSource, excluded.length && "excluded " + excluded.join(", "),
+    omitLead && "lead omitted from workers"].filter(Boolean).join(" · ")
+  return { task, workers: members, workerReason, lead, effort, explicitLead, custom, excluded, omitLead,
     restrictAuto: Boolean(workers || defaults[workflow]) }
 }

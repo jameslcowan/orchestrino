@@ -3,7 +3,7 @@ import { mkdirSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { setTimeout as wait } from "node:timers/promises"
 import { join } from "node:path"
-import { checkRoute, routes } from "./guard.mjs"
+import { diagnostics, routes } from "./guard.mjs"
 import { claudeLogin } from "./login.mjs"
 
 const agent = "orchestrino-worker"
@@ -15,7 +15,8 @@ function cli(args, signal, prompt = "") {
     const child = execFile("opencode", args, {
       cwd: directory, signal, timeout: prompt ? 150000 : 12000, maxBuffer: 8 << 20,
     }, (error, output) => {
-      if (error) reject(Error("OpenCode request failed or timed out. Check the local service, authentication and limits. No fallback."))
+      if (error?.code === "ENOENT") reject(Error("OpenCode unavailable. Check that opencode is on the client's PATH."))
+      else if (error) reject(Error("OpenCode request failed or timed out. Run opencode reload and check the local service."))
       else resolve(output)
     })
     child.stdin.on("error", () => {})
@@ -28,15 +29,16 @@ async function list(resource, signal) {
   const output = await cli(["api", "GET", url], signal)
   try {
     const { data, location } = JSON.parse(output)
-    if (location.directory === realpathSync(directory) && Array.isArray(data)) return data
+    if (location.directory === realpathSync(directory) && Array.isArray(data) && data.every(Boolean)) return data
   } catch {}
-  throw Error("Unverified OpenCode " + resource + " catalog.")
+  throw Error("Unverified OpenCode " + resource + " catalog. Run opencode reload and check the supported OpenCode version.")
 }
 
 export async function preflight(names, signal) {
   if (Object.keys(process.env).some(k => process.env[k] && /^OPENCODE_(SERVER|CONFIG)/.test(k)))
-    throw Error("Refusing OpenCode server or configuration overrides.")
-  mkdirSync(directory, { recursive: true, mode: 0o700 })
+    throw Error("OpenCode override detected. Clear OPENCODE_SERVER* and OPENCODE_CONFIG* in the client environment and restart it.")
+  try { mkdirSync(directory, { recursive: true, mode: 0o700 }) }
+  catch { throw Error("Cannot open the private worker directory. Check permissions under ~/.local/share/orchestrino.") }
   // A cold service can report an empty catalog during plugin registration.
   let agents, commands
   for (const delay of [0, 600, 1200, 1800]) {
@@ -46,20 +48,19 @@ export async function preflight(names, signal) {
   }
   const worker = agents.find(a => a.id === agent)
   if (!commands.some(c => c.name === "orchestrino-check") || worker?.mode !== "primary" ||
-      worker.model || !worker.permissions?.some(p => p.action === "*" && p.resource === "*" && p.effect === "deny"))
+      worker.model || !Array.isArray(worker.permissions) || !worker.permissions.every(Boolean) ||
+      !worker.permissions.some(p => p.action === "*" && p.resource === "*" && p.effect === "deny"))
     throw Error("Missing Orchestrino worker or guard. Reinstall the bridge and reload OpenCode.")
   if (agents.some(a => a.id === "compaction" && a.model))
     throw Error("Disable the custom OpenCode compaction model before using Orchestrino.")
-  const [providers, models, integrations, login] = await Promise.all([
-    ...["provider", "model", "integration"].map(r => list(r, signal)),
-    names.includes("claude") ? claudeLogin() : null,
-  ])
-  const blocked = []
-  for (const name of names) {
-    try { checkRoute(name, { models, providers, integrations }, process.env, login) }
-    catch { blocked.push(name) }
-  }
-  return blocked
+  // On reload, commands can appear before any accounts. Re-read only catalog
+  // metadata once in that case. Never retry a model request or a rejected login.
+  const catalog = () => Promise.all(["provider", "model", "integration"].map(r => list(r, signal)))
+  const [initial, login] = await Promise.all([catalog(), names.includes("claude") ? claudeLogin() : null])
+  const ready = initial[2].some(i => i.connections?.length)
+  if (!ready) await wait(1000, undefined, { signal })
+  const [providers, models, integrations] = ready ? initial : await catalog()
+  return diagnostics(names, { models, providers, integrations }, process.env, login)
 }
 
 export function result(output) {

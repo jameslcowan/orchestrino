@@ -1,4 +1,4 @@
-import { checkRoute } from "./guard.mjs"
+import { checkRoute, diagnostics, report, routes } from "./guard.mjs"
 import { claudeLogin } from "./login.mjs"
 
 const worker = "orchestrino-worker"
@@ -8,10 +8,19 @@ export default {
   async setup(ctx) {
     // The client checks this command is registered before submitting any brief.
     await ctx.command.transform(editor => editor.add({
-      name: "orchestrino-check", description: "Confirm the Orchestrino worker guard is loaded",
+      name: "orchestrino-check", description: "Check the five Orchestrino subscription routes and show fixes",
       execute: async ({ sessionID }) => {
-        await ctx.session.synthetic({ sessionID, description: "Orchestrino guard loaded",
-          text: "Worker billing guard installed.", resume: false })
+        let description
+        try {
+          const [models, providers, integrations, login] = await Promise.all([
+            ctx.model.list(), ctx.provider.list(), ctx.integration.list(), claudeLogin(),
+          ])
+          const catalog = { models: models.data, providers: providers.data, integrations: integrations.data }
+          description = report(diagnostics(Object.keys(routes), catalog, process.env, login))
+        } catch {
+          description = "OpenCode catalog unavailable. Run opencode reload and check /connect."
+        }
+        await ctx.session.synthetic({ sessionID, description, text: "Local route checks complete.", resume: false })
       },
     }))
     await ctx.session.hook("context", event => {

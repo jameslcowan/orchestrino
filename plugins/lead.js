@@ -1,4 +1,4 @@
-import { classify, choose } from "../core/routing.mjs"
+import { autoReason, classify, choose } from "../core/routing.mjs"
 import { selectTeam } from "../core/team.mjs"
 import { teamCommand, teamRequest } from "../core/preferences.mjs"
 import { readFile } from "node:fs/promises"
@@ -37,8 +37,12 @@ function inPool(name, route, pool) {
 }
 
 async function eligible(ctx, variant, automatic, pool, explicit = false, roster = readRoster()) {
-  const routes = Object.entries(roster).filter(([name, route]) =>
-    (!automatic || route.auto) && inPool(name, route, pool))
+  const skipped = new Map()
+  const routes = Object.entries(roster).filter(([name, route]) => {
+    if (automatic && !route.auto) skipped.set(name, "manual only")
+    else if (!inPool(name, route, pool)) skipped.set(name, "outside session pool")
+    return !skipped.has(name)
+  })
   const providers = [...new Set(routes.map(([, entry]) => entry.providerID))]
   const integrations = await Promise.all(providers.map(async integrationID => {
     const info = (await ctx.integration.get({ integrationID }).catch(() => null))?.data
@@ -48,12 +52,13 @@ async function eligible(ctx, variant, automatic, pool, explicit = false, roster 
   const choices = new Map()
   for (const [name, { providerID, id }] of routes) {
     const model = models.find(m => m.providerID === providerID && m.id === id)
-    if (!model || automatic && (await ctx.storage.get("until:" + providerID)) > Date.now()) continue
-    const supported = model.variants?.some(v => v.id === variant)
-    if (explicit && !supported) continue
-    choices.set(name, { providerID, id, ...(supported && { variant }) })
+    const supported = model?.variants?.some(v => v.id === variant)
+    if (!model) skipped.set(name, "model or sign-in unavailable")
+    else if (automatic && (await ctx.storage.get("until:" + providerID)) > Date.now()) skipped.set(name, "provider cooldown")
+    else if (explicit && !supported) skipped.set(name, "unsupported effort")
+    else choices.set(name, { providerID, id, ...(supported && { variant }) })
   }
-  return choices
+  return { choices, skipped }
 }
 
 async function decide(ctx, session, state, text, team) {
@@ -62,19 +67,23 @@ async function decide(ctx, session, state, text, team) {
   const command = match?.[1]
   const task = (match ? text.slice(match.index + match[0].length) : text).trim()
   const { category, follow, variant } = classify(task, state.last, command)
-  const choices = await eligible(ctx, state.effort || variant, true, state.pool, !!state.effort)
+  const { choices, skipped } = await eligible(ctx, state.effort || variant, true, state.pool, !!state.effort)
   if (team) {
     for (const [name, model] of choices) {
-      if (team.excluded.includes(name) || includesProvider(team.excluded, model) ||
-          team.restrictAuto && !includesProvider(team.workers, model))
+      if (team.excluded.includes(name) || includesProvider(team.excluded, model)) {
         choices.delete(name)
+      } else if (team.restrictAuto && !includesProvider(team.workers, model)) {
+        choices.delete(name)
+        skipped.set(name, "outside team")
+      }
     }
   }
   const ratings = await ctx.storage.get(feedbackKey(session, category)) ?? {}
   const result = choose({ category, follow }, choices.keys(), ratings)
   if (!result) throw new Error("No eligible Auto lead. Check /leads and /lead status.")
   const { name, reason } = result
-  return { name, category, reason, variant: choices.get(name).variant, model: choices.get(name) }
+  const why = [autoReason(category, result, skipped), team?.workerReason].filter(Boolean).join(" · ")
+  return { name, category, reason, why, variant: choices.get(name).variant, model: choices.get(name) }
 }
 
 const notice = (ctx, sessionID, description) => ctx.session.synthetic({
@@ -89,13 +98,15 @@ async function command(ctx, { sessionID, prompt }) {
   const state = await ctx.storage.get(key)
   if (extra) throw new Error("Submit the lead command separately from your task.")
   if (!value && (name === "status" || !name)) {
-    const last = state?.last
-    const active = state && same(state.model, session.model)
-    const detail = last ? [last.category, last.name, last.variant || "default", last.reason].join(" · ") : "ready"
-    const status = active ? "Auto · " + detail : "Manual"
-    const available = active ? await eligible(ctx, state.effort || "medium", true, state.pool, !!state.effort) : null
-    const pool = available ? " · eligible " + ([...available.keys()].join(", ") || "none") : ""
-    return void await notice(ctx, sessionID, status + " · current " + (session.model ? session.model.providerID + "/" + session.model.id : "default") + pool)
+    const current = session.model ? session.model.providerID + "/" + session.model.id : "default"
+    if (!state || !same(state.model, session.model)) return void await notice(ctx, sessionID, "Manual · current " + current)
+    const { choices, skipped } = await eligible(ctx, state.effort || "medium", true, state.pool, !!state.effort)
+    const { last } = state
+    const why = last?.why ?? (last ? [last.category, last.name, last.reason].join(" · ") : "Auto ready")
+    const status = [why, last && (last.variant || "default"), "current " + current].filter(Boolean).join(" · ")
+    const pool = "Eligible now · " + ([...choices.keys()].join(", ") || "none")
+    const held = [...skipped].map(([name, reason]) => name + " (" + reason + ")")
+    return void await notice(ctx, sessionID, [status, pool, held.length && "Skipped · " + held.join(", ")].filter(Boolean).join("\n"))
   }
   if (!value && name === "off") {
     await ctx.storage.remove(key)
@@ -124,7 +135,7 @@ async function command(ctx, { sessionID, prompt }) {
     throw new Error("Open /leads for leads. Use /lead <name> [low|medium|high|xhigh] or /lead status.")
   }
   const auto = name === "auto"
-  const choices = await eligible(ctx, value || "medium", auto, undefined, !!value)
+  const { choices } = await eligible(ctx, value || "medium", auto, undefined, !!value)
   const model = auto ? choices.values().next().value : choices.get(name)
   if (!model) throw new Error("No matching connected lead. Check /leads, sign-in and effort level.")
   await ctx.session.switchModel({ sessionID, model })
@@ -188,13 +199,14 @@ async function submitted(text) {
 
 async function panels(ctx, workers) {
   const selected = Object.fromEntries(workers.map(name => [name, defaults[name]]))
-  const [{ data }, online] = await Promise.all([
+  const [{ data }, { choices }] = await Promise.all([
     ctx.agent.list(), eligible(ctx, undefined, false, undefined, false, selected),
   ])
   for (const name of workers) {
     const panel = data.find(a => a.id === "panel-" + name)
-    if (panel?.mode !== "subagent" || !online.has(name) || !same(panel.model, online.get(name)))
-      throw Error("Missing, changed or disconnected panel-" + name + ". Check /connect and installed profiles.")
+    if (!choices.has(name)) throw Error("Disconnected or disabled panel-" + name + ". Check /connect and /models.")
+    if (panel?.mode !== "subagent" || !same(panel.model, choices.get(name)))
+      throw Error("Missing or changed panel-" + name + ". Restore the installed worker profile.")
   }
 }
 
@@ -211,11 +223,13 @@ async function plan(ctx, session, state, request) {
   const explicit = Boolean(named || team.explicitLead)
   const value = team.effort || level
   let model = session.model
+  let why = current ? current + " · session lead" : model ? "current session model" : "OpenCode default model"
   let auto = active ? state : undefined
   if (!explicit && !active && model && includesProvider(excluded, model))
     throw Error("Current lead is excluded. Choose a different /lead first.")
   if (explicit || (!pin && !state && lead)) {
-    const choices = await eligible(ctx, value || "medium", lead === "auto", undefined, !!value)
+    why = lead + (explicit ? " · requested lead" : " · saved default lead")
+    const { choices } = await eligible(ctx, value || "medium", lead === "auto", undefined, !!value)
     if (lead === "auto") auto = { pool: Object.fromEntries(choices), effort: value || null }
     else {
       model = choices.get(lead)
@@ -238,7 +252,8 @@ async function plan(ctx, session, state, request) {
   if (workers.length < 2) throw Error("Choose at least two distinct workers after excluding the lead.")
   if (team.custom || request.preview) await panels(ctx, workers)
   const action = await workflow(request.workflow, team.task, team.custom && workers)
-  return { ...action, model, auto, workers, custom: team.custom, explicit, lead }
+  const reason = auto?.last.why ?? why + " · " + team.workerReason
+  return { ...action, model, auto, workers, custom: team.custom, explicit, lead, reason }
 }
 
 async function manage(ctx, sessionID, text) {
@@ -249,8 +264,9 @@ async function manage(ctx, sessionID, text) {
     const request = await submitted(preview[1]) || intent("Run " + preview[1])
     if (!request?.workflow) throw Error("Try /team preview swarm with all five to fix login.")
     const saved = await ctx.storage.get(modeKey(sessionID))
-    const { model, workers } = await plan(ctx, session, saved, { ...request, preview: true })
-    return notice(ctx, sessionID, request.workflow + " · lead " + model.providerID + "/" + model.id + " · workers " + workers.join(", "))
+    const { model, workers, reason } = await plan(ctx, session, saved, { ...request, preview: true })
+    return notice(ctx, sessionID, request.workflow + " · lead " + model.providerID + "/" + model.id +
+      " · workers " + workers.join(", ") + "\n" + reason)
   }
   const report = teamCommand(text)
   if (!report) throw Error("Use /team list to see your teams.")

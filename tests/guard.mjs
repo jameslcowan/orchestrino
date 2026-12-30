@@ -1,6 +1,11 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { checkRoute, routes } from "../bridge/guard.mjs"
+import { spawnSync } from "node:child_process"
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { checkRoute, diagnostics, routes } from "../bridge/guard.mjs"
 import { defaults } from "../plugins/neon-requests/roster.js"
 
 const claude = { loggedIn: true, authMethod: "claude.ai", apiProvider: "firstParty", subscriptionType: "max" }
@@ -44,6 +49,79 @@ test("the fixed subscription routes match the defaults and ignore unrelated prov
     denied(name, catalog, { [providers[name][2]]: "PRIVATE" })
   }
   for (const name of ["constructor", "__proto__", "auto", "PRIVATE", null]) denied(name, catalog)
+})
+
+test("diagnostics report one local fix per blocked route, without secrets", () => {
+  const names = Object.keys(routes)
+  const all = names.map(fixture)
+  const catalog = Object.fromEntries(Object.keys(all[0]).map(key => [key, all.flatMap(f => f[key])]))
+  assert.deepEqual(diagnostics(names, catalog, {}, claude), new Map())
+  const model = name => catalog.models.find(m => m.id === routes[name].id)
+  model("neon").settings.baseURL = "PRIVATE"
+  model("gpt").enabled = false
+  catalog.integrations.find(i => i.id === routes.grok.providerID).connections[0].status = "PRIVATE"
+  const blocked = diagnostics(names, catalog, { GITHUB_COPILOT_PRIVATE: "PRIVATE" }, { ...claude, apiProvider: "PRIVATE" })
+  assert.equal(blocked.size, 5)
+  assert.match(blocked.get("neon"), /endpoint.*Restore/)
+  assert.match(blocked.get("gpt"), /disabled.*\/models/)
+  assert.match(blocked.get("claude"), /claude auth login/)
+  assert.match(blocked.get("grok"), /sign-in.*\/connect/)
+  assert.match(blocked.get("copilot"), /environment override.*restart/)
+  assert.doesNotMatch(JSON.stringify([...blocked]), /PRIVATE/)
+  assert.deepEqual([...diagnostics(["neon"], catalog, {}, claude).keys()], ["neon"])
+})
+
+test("diagnostics distinguish billing, catalog and model failures and suppress unexpected errors", () => {
+  for (const [change, fix] of [
+    [c => { c.integrations[0].connections[0].method = "PRIVATE" }, /method.*\/connect/],
+    [c => c.providers.pop(), /provider.*Restore/],
+    [c => c.models[0].cost.push({ input: "PRIVATE" }), /pricing.*\/connect/],
+    [c => c.models[0].variants.push({ id: "PRIVATE" }), /effort.*Restore/],
+    [c => Object.defineProperty(c, "models", { get() { throw Error("PRIVATE") } }), /route data.*opencode reload/],
+  ]) {
+    const catalog = fixture("gpt")
+    change(catalog)
+    const issue = diagnostics(["gpt"], catalog, {}).get("gpt")
+    assert.match(issue, fix)
+    assert.doesNotMatch(issue, /PRIVATE/)
+  }
+})
+
+test("a cold catalog recovers before preview, a blocked run prints a fix and never dispatches", t => {
+  const dir = mkdtempSync(join(tmpdir(), "orchestrino-check-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const fixtures = ["gpt", "grok"].map(fixture)
+  const catalog = {
+    agent: [{ id: "orchestrino-worker", mode: "primary", permissions: [{ action: "*", resource: "*", effect: "deny" }] }],
+    command: [{ name: "orchestrino-check" }],
+    provider: fixtures.flatMap(f => f.providers), model: fixtures.flatMap(f => f.models),
+    integration: fixtures.flatMap(f => f.integrations),
+  }
+  writeFileSync(join(dir, "opencode"), `#!${process.execPath}
+    const fs = require("node:fs")
+    const file = process.env.HOME + "/calls"
+    fs.appendFileSync(file, process.argv[2] + " " + process.argv[3] + "\\n")
+    if (process.argv[2] !== "api") process.exit(1)
+    const key = process.argv[4].split("?")[0].split("/").pop()
+    let data = ${JSON.stringify(catalog)}[key]
+    if (key === "integration" && !fs.existsSync(file + ".warm")) {
+      fs.writeFileSync(file + ".warm", "ready")
+      data = []
+    }
+    console.log(JSON.stringify({ data, location: { directory: process.cwd() } }))
+  `, { mode: 0o700 })
+  const script = fileURLToPath(new URL("../bridge/index.mjs", import.meta.url))
+  const invoke = (mode, env = {}) => spawnSync(process.execPath, [script, mode, "Run a swarm with GPT and Grok to fix PRIVATE"], {
+    encoding: "utf8", timeout: 9000, env: { HOME: dir, PATH: dir, ...env },
+  })
+  const ok = invoke("preview")
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.match(ok.stdout, /no model calls.*\ngpt · Auto for code/)
+  const blocked = invoke("run", { OPENAI_API_KEY: "SECRET" })
+  assert.equal(blocked.status, 1)
+  assert.match(blocked.stderr, /No calls made.*\ngpt · blocked · .*restart/)
+  assert.doesNotMatch(blocked.stderr, /SECRET|PRIVATE|OPENAI_API_KEY/)
+  assert.ok(readFileSync(join(dir, "calls"), "utf8").trim().split("\n").every(line => line === "api GET"))
 })
 
 test("fail closed on missing, ambiguous or redirected sign-ins and models", () => {

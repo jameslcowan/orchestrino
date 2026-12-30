@@ -472,6 +472,42 @@ test("team preview and validation do not activate agents, reveal the task or sav
   assert.equal(session.model, undefined)
 })
 
+test("preview distinguishes defaults, manual session leads and one-off requests", async () => {
+  const { team, lead, notices } = await withTeam()
+  await team("preview arena to compare")
+  assert.match(notices.at(-1), /OpenCode default model · standard worker team/)
+  await team("save fast Claude and Grok")
+  await team("default swarm fast")
+  await team("lead neon")
+  await team("preview swarm to fix SQL")
+  assert.match(notices.at(-1), /neon · saved default lead · swarm default team fast/)
+  await lead("gpt")
+  await team("preview swarm with all five minus Grok to fix login")
+  assert.match(notices.at(-1), /gpt · session lead · all five requested · excluded grok/)
+  await team("preview arena led by Claude with team fast to compare options")
+  assert.match(notices.at(-1), /claude · requested lead · requested team fast/)
+})
+
+test("Auto explains feedback, exclusions and current cooldowns without storing task or account data", async () => {
+  const { team, session, prompt, lead, notices, values, hooks, accounts } = await withTeam()
+  await lead("auto")
+  await prompt("Fix PRIVATE SQL")
+  await lead("bad")
+  await team("preview swarm to fix SQL")
+  assert.match(notices.at(-1), /neon · Auto for code · project feedback/)
+  await lead("reset")
+  await hooks.retry({ sessionID: session.id, model: session.model, error: { status: 429, retryAfterMs: 30000 } })
+  await team("preview swarm with all five to fix SQL")
+  assert.match(notices.at(-1), /neon · Auto for code.*skipped gpt \(provider cooldown\)/)
+  await prompt("Run a swarm with Claude and Grok to fix PRIVATE SQL")
+  accounts[3] = { type: "env", name: "SECRET" }
+  await lead("status")
+  assert.match(notices.at(-1), /claude · Auto for code.*skipped neon \(outside team\)/)
+  assert.match(notices.at(-1), /grok \(model or sign-in unavailable\)/)
+  assert.match(notices.at(-1), /copilot \(manual only\)/)
+  assert.doesNotMatch(JSON.stringify([notices, ...values]), /PRIVATE|SECRET/)
+})
+
 test("subagent hook blocks model overrides and off-team workers, then releases the next task", async () => {
   const { submit, hooks, ctx, session, agents } = await withTeam()
   const invoke = input => hooks["execute.before"]({ sessionID: session.id, tool: "subagent", input })

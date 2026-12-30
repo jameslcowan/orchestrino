@@ -42,6 +42,17 @@ test("explicit teams retain the requested order and constrain automatic lead sel
   assert.equal(plan("Run an arena led by Grok to compare options").lead, "grok")
 })
 
+test("bridge decisions explain source, team restrictions and exclusions without leaking the brief", async () => {
+  const route = plan("Preview an arena with Claude and Grok to compare PRIVATE", "SENSITIVE")
+  assert.match(route.reason, /claude · Auto for planning.*skipped neon \(outside team\).*skipped gpt.*workers named/)
+  assert.doesNotMatch(route.reason, /PRIVATE|SENSITIVE/)
+  assert.match(plan("Preview a swarm to improve the UI").reason, /claude · Auto for design · first choice.*standard/)
+  const explicit = plan("Have Neon lead an arena with all five minus Grok without the lead to compare designs")
+  assert.match(explicit.reason, /neon · requested lead.*all five requested.*excluded grok.*lead omitted/)
+  const result = await runTeam(explicit, async () => "ok", signal())
+  assert.ok(result.includes(explicit.reason))
+})
+
 test("invalid teams and unknown leads fail before any default can be used", () => {
   for (const text of [
     "Have Mercury lead a swarm to fix login", "Run an arena led by Mercury to fix login",
@@ -201,6 +212,8 @@ test("lead and per-workflow defaults are independent of one-off choices", () => 
   const config = { teams: { all: Object.keys(five), standard: ["gpt", "claude", "grok"], fast: ["gpt","copilot"] },
     defaults: { swarm: "fast" }, lead: "grok" }
   const route = text => plan(text, "", config)
+  assert.match(route("Run a swarm to edit").reason, /grok · saved default lead.*swarm default team fast/)
+  assert.match(route("Have Neon lead an arena with team fast to compare").reason, /requested lead.*requested team fast/)
   assert.equal(route("Run a swarm to edit the stylesheet").lead, "grok")
   assert.deepEqual(route("Run an arena to compare changes").workers, config.teams.standard)
   assert.deepEqual(route("Have Neon lead an arena with team fast to compare").workers, ["gpt", "copilot"])
