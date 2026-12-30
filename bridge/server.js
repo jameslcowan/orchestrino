@@ -1,3 +1,4 @@
+import { registerQuotas } from "../core/quota-rpc.mjs"
 import { checkRoute, diagnostics, report, routes } from "./guard.mjs"
 import { claudeLogin } from "./login.mjs"
 
@@ -6,6 +7,7 @@ const worker = "orchestrino-worker"
 export default {
   id: "orchestrino.guard",
   async setup(ctx) {
+    await registerQuotas(ctx, "bridge")
     // The client checks this command is registered before submitting any brief.
     await ctx.command.transform(editor => editor.add({
       name: "orchestrino-check", description: "Check the five Orchestrino subscription routes and show fixes",

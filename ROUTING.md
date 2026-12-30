@@ -75,13 +75,23 @@ OpenCode's `/lead status` explains the last Auto choice and lists current limits
 | In the terminal | What opens |
 |---|---|
 | “Show my providers” | `/connect` account management |
-| “Show my usage” | `/stats` OpenCode activity |
-| “Show my resets” | `/limits` seven-day activity and available native CLI limits |
+| “Show my stats” | `/stats` OpenCode activity |
+| “Show my usage” or “Show my resets” | `/limits` plan allowances, reset times and seven-day activity |
 | “Show my OpenCode limits” | `/usage` OpenCode Go and Console budgets |
 
-The optional `./usage.mjs` command shows the breakdown by model with Node 22+. The report queries OpenCode stats, the Codex app server and Grok's usage command on demand. Each CLI uses its own login, which can differ from the selected OpenCode account. Unknown means no reliable figure was returned. The report never sends a model prompt or reads credential files.
+The board shows resets in your device’s time zone. OpenCode’s `/limits` and `node usage.mjs` show UTC. Seven-day token totals include cache and count only OpenCode activity. Each provider measures its own subscription across the apps covered by that plan.
 
-Auto checks the model catalog and login metadata. It cannot see remaining subscription balances or enforce billing caps. When OpenCode reports a 429 or 402 through its retry hook, Auto temporarily skips that provider for new tasks. It never replays a failed task on another provider. Verify your Claude CLI login and overage settings. Native model selection and search can use metered routes.
+| Plan | Where the reading comes from |
+|---|---|
+| Neon | [Google AI Ultra](https://aistudio.google.com/docs/google-ai-plan-in-other-apps#faq-quota-meter) monthly allowance shared by eligible coding apps |
+| GPT | Codex CLI rate limits for the current login |
+| Claude | [Claude Code](https://code.claude.com/docs/en/commands#usage) session, weekly and reported model limits |
+| Grok | [Grok Build](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/src/extensions/billing.rs) current usage period, with native `grok usage --json` as a fallback |
+| Copilot | [GitHub Copilot](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/core/src/plugin/provider/github-copilot.ts) monthly AI credits or premium requests on GitHub.com |
+
+Install the current bridge or lead plugin and reload OpenCode. The plugin uses OpenCode’s active OAuth connections for Google, xAI and GitHub.com. It queries fixed provider endpoints and returns only summaries. Native CLI accounts can differ from OpenCode. Usage checks send no model prompts. Missing data stays unknown if the provider changes an interface, the account needs sign-in or the CLI lacks support. The Claude usage control and several provider endpoints are version-dependent.
+
+Auto checks the model catalog and login metadata. Displayed quotas do not control routing or enforce billing caps. When OpenCode reports a 429 or 402 through its retry hook, Auto temporarily skips that provider for new tasks. It never replays a failed task on another provider. Verify your Claude CLI login and overage settings. Native model selection and search can use metered routes.
 
 ## Local work board
 
@@ -112,7 +122,7 @@ Paired devices can read cards and results, spend subscription quota when the run
 
 ### Follow a task
 
-1. Check usage and available resets. Usage refreshes separately from progress and may refer to a different native CLI account. Unknown limits stay unknown.
+1. Choose **Usage & resets**. Tap the refresh icon to update readings. The host caches results for 15 seconds. Returning to the app refreshes readings older than a minute.
 2. Choose **New task**. Type or dictate using your keyboard. Supported browsers can also use **Dictate** after confirmation. Speech services may process your audio. Review the text before saving.
 3. Pick a swarm or arena, a lead and a team. Default uses your saved settings. Auto selects by task. You can explicitly choose two to five workers.
 4. **Preview** shows the selected team and why. Choose **Launch** within two minutes to confirm that version of the card. The host checks subscriptions before dispatch. Workers see the title and brief. The lead also sees the proposals. Keep private material out of the brief.

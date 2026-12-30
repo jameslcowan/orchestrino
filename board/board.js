@@ -9,7 +9,7 @@ const node = (tag, text, style) => {
 }
 const names = { neon: "Neon", gpt: "GPT", claude: "Claude", grok: "Grok", copilot: "Copilot" }
 const hints = { neon: "Check Google AI Ultra", gpt: "Use /status in Codex", claude: "Use /usage in Claude Code",
-  grok: "Use /usage in Grok", copilot: "Use /usage in Copilot" }
+  grok: "Check xAI in OpenCode or /usage in Grok", copilot: "Check Copilot in OpenCode" }
 const labels = ["To do", "In progress", "Done"]
 const count = n => Number.isFinite(n) ? n.toLocaleString() : "—"
 const time = t => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
@@ -22,7 +22,7 @@ function agent(name) {
   return el
 }
 
-let sessions, expanded = false
+let sessions, expanded = false, checkedAt = 0
 function activity() {
   $("empty").hidden = !!sessions?.length
   $("empty").textContent = sessions ? "No Orchestrino sessions yet." : "Session history unavailable. Check your local OpenCode version."
@@ -43,18 +43,27 @@ function provider({ name, fix, tokens, windows }) {
   heading.append(agent(name), node("b", count(tokens) + " tokens"))
   el.append(heading)
   if (fix) el.append(node("p", fix, "issue"))
+  const percent = n => n.toLocaleString(undefined, {maximumFractionDigits:2}) + "%"
   for (const w of windows) {
-    const label = (name === "gpt" ? "Codex " : "Grok ") + w.period
+    const title = ({ "5h":"5 hours", "7d":"7 days", monthly:"Monthly", weekly:"Weekly" })[w.period] || w.period || "Plan"
+    const row = node("div", undefined, "row allowance")
+    row.append(node("span", title), node("span", w.left == null ? "Limit unavailable" : percent(w.left) + " left", "left"))
+    el.append(row)
     if (w.left != null) {
       const meter = node("progress")
       meter.max = 100
       meter.value = w.left
-      meter.setAttribute("aria-label", label + " remaining")
-      el.append(meter, node("p", label + " · " + w.left + "% left", "left"))
+      meter.setAttribute("aria-label", names[name] + " " + title + " remaining")
+      meter.className = w.left < 15 ? "low" : ""
+      el.append(meter)
     }
-    el.append(node("p", w.reset ? "Resets " + time(w.reset) : "Reset unavailable"))
+    const reset = node("p", w.reset ? "Resets " + time(w.reset) : "Reset unavailable", "row")
+    if (w.left != null) reset.append(node("span", percent(100 - w.left) + " used"))
+    el.append(reset)
+    if (w.detail) el.append(node("p", w.detail))
   }
-  if (!windows.length) el.append(node("p", "Reset unavailable · " + hints[name]))
+  if (windows[0]?.source) el.append(node("p", "Source · " + windows[0].source, "source"))
+  if (!windows.length) el.append(node("p", "Quota unavailable · " + hints[name], "issue"))
   return el
 }
 async function refresh() {
@@ -66,12 +75,22 @@ async function refresh() {
     activity()
     const verified = data.subscriptions.filter(s => s.fix === "").length
     const checks = data.subscriptions.some(s => s.fix === null) ? "Sign-in check unavailable · run bridge status" :
-      verified + " of 5 subscription routes verified"
-    $("summary").replaceChildren(node("strong", count(data.tokens)), node("span", "tokens · " + count(data.steps) + " steps"),
+      verified === 5 ? "All five sign-ins verified" : verified + " of 5 sign-ins verified"
+    const reporting = data.subscriptions.filter(s => s.windows.some(w => w.left != null && w.reset)).length
+    $("summary").replaceChildren(node("strong", reporting + " of " + data.subscriptions.length + " plans"),
+      node("span", "reporting allowance and reset time"),
       node("p", checks, verified === 5 ? "ok" : "issue"))
+    $("totals").textContent = "OpenCode · last 7 days · " + count(data.tokens) + " tokens · " + count(data.steps) + " steps"
     $("providers").replaceChildren(...data.subscriptions.map(provider))
+    checkedAt = data.checked
     $("checked").textContent = "Usage " + new Date(data.checked).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})
-  } catch { $("checked").textContent = "Usage unavailable" }
+  } catch {
+    $("checked").textContent = "Usage unavailable"
+    $("summary").replaceChildren(node("span", "Cannot refresh usage. Check the host and try again."))
+    $("providers").replaceChildren()
+    $("totals").textContent = ""
+    checkedAt = 0
+  }
   finally { $("refresh").disabled = false }
 }
 
@@ -517,7 +536,9 @@ async function sync() {
       $("scope").textContent = state.host ? "Host workspace" : "Paired device"
       $("import").hidden = !legacyCards().length
       main.hidden = false
-      refresh()
+      refresh().then(() => {
+        if (location.hash === "#usage") $("usage").scrollIntoView()
+      })
       startNotifications($("alerts"), api)
       followLink()
     }
@@ -550,7 +571,11 @@ async function sync() {
 $("refresh").onclick = () => { if (state) refresh(); sync() }
 window.addEventListener("hashchange", followLink)
 function poll() { if (!document.hidden && !syncing && !busy && $("gate").hidden) sync() }
-document.addEventListener("visibilitychange", poll)
+function refreshOnReturn() {
+  if (state && !document.hidden && !$("refresh").disabled && Date.now() - checkedAt > 60000) refresh()
+}
+document.addEventListener("visibilitychange", () => { poll(); refreshOnReturn() })
+document.querySelector('a[href="#usage"]').addEventListener("click", refreshOnReturn)
 setInterval(poll, 3000)
 if (params.has("pair")) {
   history.replaceState(null, "", "/")

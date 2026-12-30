@@ -8,8 +8,8 @@ export function view(input) {
   const text = input.trim().replace(opening, "").replace(/[.?!]+$/, "")
   const topic = /^(?:show(?: me)?|open|view|check) (?:my |the )?(.+)$/i.exec(text)?.[1]?.toLowerCase()
   if (topic === "lineup" || topic === "leads") return "neon.lineup"
-  if (topic === "usage" || topic === "stats" || topic === "usage stats") return "stats.open"
-  if (["resets", "reset times", "limits", "usage limits", "quotas"].includes(topic)) return "neon.limits"
+  if (topic === "stats" || topic === "usage stats") return "stats.open"
+  if (["usage", "usage and resets", "subscription usage", "resets", "reset times", "limits", "usage limits", "quotas"].includes(topic)) return "neon.limits"
   if (topic === "opencode limits") return "usage.show"
   if (topic === "providers" || topic === "connections") return "provider.connect"
 }

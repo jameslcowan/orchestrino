@@ -18,7 +18,7 @@ async function handle(name, args, signal) {
   const task = name === "orchestrino_run" && plan(args.request, args.context)
   const names = task ? [...new Set([task.lead, ...task.workers])] : Object.keys(routes)
   const blocked = await preflight(names, signal)
-  if (!task) return report(blocked) + "\nPlan balances and paid overage settings are not visible. No API-key fallback."
+  if (!task) return report(blocked) + "\nSee the board for quotas. Check paid overages separately. No API-key fallback."
   if (blocked.size) throw Error("No calls made. " + task.reason + "\n" + report(blocked, [...blocked.keys()]))
   if (args.dryRun || task.preview) return "Preview · " + task.workflow + " · lead " + task.lead +
     " · workers " + task.workers.join(", ") +

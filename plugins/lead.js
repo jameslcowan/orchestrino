@@ -1,3 +1,4 @@
+import { registerQuotas } from "../core/quota-rpc.mjs"
 import { autoReason, classify, choose } from "../core/routing.mjs"
 import { selectTeam } from "../core/team.mjs"
 import { teamCommand, teamRequest } from "../core/preferences.mjs"
@@ -292,6 +293,7 @@ async function enforce(ctx, { tool, sessionID, input }) {
 export default {
   id: "opencode-neon.lead",
   async setup(ctx) {
+    await registerQuotas(ctx, "lead")
     await ctx.command.transform(editor => {
       editor.add({
         name: "lead", description: "Auto or manual · auto, <name>, status, good, bad, reset, off",

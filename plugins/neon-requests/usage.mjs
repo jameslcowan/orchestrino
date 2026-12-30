@@ -2,16 +2,19 @@ import { homedir } from "node:os"
 import { execFile, spawn } from "node:child_process"
 import { createInterface } from "node:readline"
 
+import { claudeQuota } from "./quota-claude.mjs"
+
 const timeout = 4500
 function parse(text) {
   try { return JSON.parse(text) } catch { return null }
 }
 
 // Never echo subprocess diagnostics, account metadata or raw protocol frames.
-function readJson(program, args) {
+function readJson(program, args, deadline = timeout) {
   return new Promise(resolve => {
-    const child = execFile(program, args, { timeout, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024, cwd: homedir(), windowsHide: true },
+    const child = execFile(program, args, { timeout: deadline, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024, cwd: homedir(), windowsHide: true },
       (error, stdout) => resolve(error ? null : parse(stdout)))
+    child.stdin.on("error", () => {})
     child.stdin.end()
   })
 }
@@ -93,46 +96,71 @@ function quota(period, limit) {
   const used = limit?.usedPercent
   const reset = limit?.resetsAt
   const when = new Date(valid(reset) && reset > 0 ? reset * 1000 : typeof reset === "string" ? Date.parse(reset) : NaN)
-  return { period, left: valid(used) ? Math.max(0, 100 - used) : null, reset: when.getTime() || null }
+  return { period, left: valid(used) && used <= 100 ? Math.max(0, 100 - used) : null, reset: when.getTime() || null }
 }
 
 function describe(name, { period, left, reset }, compact) {
   const remaining = valid(left) ? number(left) + "% left" : "unknown"
   const stamp = reset ? new Date(reset).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "unknown"
   const heading = [name, period].filter(Boolean).join(" ")
-  if (compact) return "  " + heading.padEnd(15) + remaining + "\n                 Reset " + stamp
-  return "  " + heading.padEnd(15) + remaining + "  ·  reset " + stamp
+  if (compact) return "  " + heading.padEnd(17) + remaining + "\n                   Reset " + stamp
+  return "  " + heading.padEnd(17) + remaining + "  ·  reset " + stamp
+}
+
+async function grokWindows() {
+  const data = await readJson("grok", ["usage", "--json"])
+  if (data?.status !== "ok" || data.partialFailure) return []
+  const period = ["weekly", "monthly"].includes(data.period) ? data.period : ""
+  return [{ ...quota(period, data), source: "Grok CLI" }]
+}
+
+// Both installers expose the same read-only method. A server callback obtains
+// account data, the client receives percentages and reset times only.
+async function connectedPlans() {
+  for (const plugin of ["lead", "bridge"]) {
+    const url = "/api/rpc/orchestrino." + plugin + ".limits/read"
+    const reply = await readJson("opencode", ["api", "POST", url, "--data", '{"input":{}}'], 10000)
+    const limits = reply?.output
+    if (limits && ["neon", "grok", "copilot"].every(id => Array.isArray(limits[id]))) return limits
+  }
+  return { neon: [], grok: [], copilot: [] }
 }
 
 export async function usageData() {
-  const [stats, codex, grok] = await Promise.all([
+  const [stats, codex, claude, plans] = await Promise.all([
     readJson("opencode", ["stats", "--days", "7", "--models", "--cost", "--json"]),
-    codexLimits(),
-    readJson("grok", ["usage", "--json"]),
+    codexLimits(), claudeQuota(), connectedPlans(),
   ])
-
   const windows = [codex?.primary, codex?.secondary].filter(Boolean)
   return {
     tokens: total(stats?.tokens), steps: valid(stats?.steps) ? stats.steps : null, models: breakdown(stats),
-    gpt: windows.map(w => quota(windowLabel(w.windowDurationMins), w)),
-    grok: grok?.status === "ok" && !grok.partialFailure
-      ? [quota(["weekly", "monthly"].includes(grok.period) ? grok.period : "", grok)] : [],
+    gpt: windows.map(w => ({ ...quota(windowLabel(w.windowDurationMins), w), source: "Codex CLI" })),
+    neon: plans.neon, claude, grok: plans.grok.length ? plans.grok : await grokWindows(), copilot: plans.copilot,
   }
 }
 
+const accounts = [
+  ["neon", "Neon", "check Google AI Ultra in OpenCode"],
+  ["gpt", "Codex", "try /status in Codex"],
+  ["claude", "Claude", "try /usage in Claude Code"],
+  ["grok", "Grok", "check xAI in OpenCode or /usage in Grok"],
+  ["copilot", "Copilot", "check Copilot in OpenCode"],
+]
+
 export async function snapshot({ compact = false } = {}) {
-  const { tokens, steps, models, gpt, grok } = await usageData()
-  const rows = compact
-    ? ["  " + number(tokens) + " tokens · " + number(steps) + " steps · /stats"]
-    : activity(models)
-  const lines = ["OpenCode · last 7 days · includes cached tokens", ...rows, "",
-    "Native CLI limits · account logins may differ"]
-  if (!gpt.length) lines.push("  Codex          unknown · try /status in Codex")
-  for (const limit of gpt) lines.push(describe("Codex", limit, compact))
-  if (grok.length) lines.push(describe("Grok", grok[0], compact))
-  else lines.push("  Grok           unknown · try /usage in Grok")
-  lines.push("  Claude         unknown · /usage in Claude Code",
-    "  Google Ultra   unknown · check your plan",
-    "  Copilot        unknown · /usage in Copilot")
-  return lines.join("\n")
+  const stats = await usageData()
+  const rows = ["Subscription limits · resets in UTC"]
+  for (const [id, label, help] of accounts) {
+    const windows = stats[id]
+    if (!windows.length) rows.push("  " + label.padEnd(17) + "unknown · " + help)
+    for (const limit of windows) {
+      rows.push(describe(label, limit, compact))
+      if (limit.detail && !compact) rows.push("                   " + limit.detail)
+    }
+    if (windows.length && !compact) rows.push("                   Source · " + windows[0].source)
+  }
+  rows.push("Codex and Claude use their native CLI accounts.", "", "OpenCode · last 7 days · includes cached tokens")
+  if (compact) rows.push("  " + number(stats.tokens) + " tokens · " + number(stats.steps) + " steps · /stats")
+  else rows.push(...activity(stats.models))
+  return rows.join("\n")
 }

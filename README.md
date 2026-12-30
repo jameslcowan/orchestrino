@@ -20,11 +20,13 @@ cd orchestrino
 
 **Claude Code or Codex** · Run `bash bridge/install.sh` and restart your client. Requires Linux, Node 22+ and OpenCode 2.6.7. The bridge stops on unverified routes. No API-key fallback. Plan limits and overages still apply. [Bridge guide](bridge/README.md)
 
-**OpenCode** · Run `bash install.sh --lead`, then `opencode reload`. Try `/lead auto`, `/lead status` and `/limits`. [All six workflows](ROUTING.md#workflows)
+**OpenCode** · Run `bash install.sh --lead`, then `opencode reload`. Try `/lead auto` or `/lead status`. [All six workflows](ROUTING.md#workflows)
+
+**Usage** · Say “Show my usage” in OpenCode, run `/limits` or open the board. Check remaining quotas and reset times for all five plans. [Sources and limits](ROUTING.md#usage-and-limits)
 
 ## Run from your phone
 
-The optional board shares cards, usage and available resets across devices. Dictate a task, choose workers, watch progress and review results. Pair over Tailscale and opt into review alerts.
+The optional board syncs tasks across devices. Dictate a task, choose workers, watch progress and review results. Pair over Tailscale and opt into review alerts.
 
 ```sh
 # After installing the bridge, with Node 22.13+

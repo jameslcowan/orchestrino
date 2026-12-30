@@ -73,7 +73,13 @@ aside{border-left:1px solid var(--line);padding-left:28px}
 .provider .agent img{width:23px;height:23px}
 .provider b{font-size:14px;font-weight:550}
 .provider p{font-size:13px;margin-top:6px}
-.provider p.left{color:var(--blue);font-weight:650}
+.provider .allowance{margin:13px 0 5px;font-size:14px;font-weight:550}
+.provider .left{color:var(--blue);font-weight:700}
+.provider .row{flex-wrap:wrap;gap:4px 9px}
+.provider .source{font-size:12px}
+.provider progress{margin-top:5px;height:7px}
+.provider progress.low{accent-color:#aa411a}
+#totals{font-size:13px}
 .provider .issue,#warning,#remove{color:#a63818}
 #limits{font-size:13px;margin-top:17px}
 progress{width:100%;margin-top:12px;height:8px;display:block;accent-color:var(--blue)}
