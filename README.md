@@ -1,6 +1,6 @@
-# ConductorKit
+# Orchestrino
 
-One lead, several AI agents, one writer. Choose the lead or let the task decide.
+Conduct a team of AI coding agents from one prompt. Choose who leads or let the task decide.
 
 **First supported host** · OpenCode 2.6.7
 
