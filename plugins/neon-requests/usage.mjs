@@ -62,8 +62,8 @@ function total(t) {
   return tokens.every(valid) ? tokens.reduce((a, b) => a + b, 0) : NaN
 }
 
-function activity(stats) {
-  if (!Array.isArray(stats?.models)) return ["  unknown"]
+function breakdown(stats) {
+  if (!Array.isArray(stats?.models)) return null
   const totals = new Map()
   for (const row of stats.models) {
     const key = label(row?.model?.providerID) + "/" + label(row?.model?.id)
@@ -72,6 +72,11 @@ function activity(stats) {
     sum.steps += valid(row?.steps) ? row.steps : NaN
     totals.set(key, sum)
   }
+  return totals
+}
+
+function activity(totals) {
+  if (!totals) return ["  unknown"]
   if (!totals.size) return ["  No recorded activity"]
   const width = Math.max(...Array.from(totals.keys(), key => key.length))
   return Array.from(totals, ([key, sum]) =>
@@ -84,35 +89,48 @@ function windowLabel(minutes) {
   return minutes % 60 ? minutes + "m" : minutes / 60 + "h"
 }
 
-function describe(name, period, limit, compact) {
+function quota(period, limit) {
   const used = limit?.usedPercent
-  const remaining = valid(used) ? number(Math.max(0, 100 - used)) + "% left" : "unknown"
   const reset = limit?.resetsAt
   const when = new Date(valid(reset) && reset > 0 ? reset * 1000 : typeof reset === "string" ? Date.parse(reset) : NaN)
-  const stamp = Number.isFinite(when.getTime()) ? when.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "unknown"
+  return { period, left: valid(used) ? Math.max(0, 100 - used) : null, reset: when.getTime() || null }
+}
+
+function describe(name, { period, left, reset }, compact) {
+  const remaining = valid(left) ? number(left) + "% left" : "unknown"
+  const stamp = reset ? new Date(reset).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "unknown"
   const heading = [name, period].filter(Boolean).join(" ")
   if (compact) return "  " + heading.padEnd(15) + remaining + "\n                 Reset " + stamp
   return "  " + heading.padEnd(15) + remaining + "  ·  reset " + stamp
 }
 
-export async function snapshot({ compact = false } = {}) {
+export async function usageData() {
   const [stats, codex, grok] = await Promise.all([
     readJson("opencode", ["stats", "--days", "7", "--models", "--cost", "--json"]),
     codexLimits(),
     readJson("grok", ["usage", "--json"]),
   ])
 
+  const windows = [codex?.primary, codex?.secondary].filter(Boolean)
+  return {
+    tokens: total(stats?.tokens), steps: valid(stats?.steps) ? stats.steps : null, models: breakdown(stats),
+    gpt: windows.map(w => quota(windowLabel(w.windowDurationMins), w)),
+    grok: grok?.status === "ok" && !grok.partialFailure
+      ? [quota(["weekly", "monthly"].includes(grok.period) ? grok.period : "", grok)] : [],
+  }
+}
+
+export async function snapshot({ compact = false } = {}) {
+  const { tokens, steps, models, gpt, grok } = await usageData()
   const rows = compact
-    ? ["  " + number(total(stats?.tokens)) + " tokens · " + number(stats?.steps) + " steps · /stats"]
-    : activity(stats)
+    ? ["  " + number(tokens) + " tokens · " + number(steps) + " steps · /stats"]
+    : activity(models)
   const lines = ["OpenCode · last 7 days · includes cached tokens", ...rows, "",
     "Native CLI limits · account logins may differ"]
-  const windows = [codex?.primary, codex?.secondary].filter(Boolean)
-  if (!windows.length) lines.push("  Codex          unknown · try /status in Codex")
-  for (const limit of windows) lines.push(describe("Codex", windowLabel(limit.windowDurationMins), limit, compact))
-  if (grok?.status === "ok" && !grok.partialFailure) {
-    lines.push(describe("Grok", ["weekly", "monthly"].includes(grok.period) ? grok.period : "", grok, compact))
-  } else lines.push("  Grok           unknown · try /usage in Grok")
+  if (!gpt.length) lines.push("  Codex          unknown · try /status in Codex")
+  for (const limit of gpt) lines.push(describe("Codex", limit, compact))
+  if (grok.length) lines.push(describe("Grok", grok[0], compact))
+  else lines.push("  Grok           unknown · try /usage in Grok")
   lines.push("  Claude         unknown · /usage in Claude Code",
     "  Google Ultra   unknown · check your plan",
     "  Copilot        unknown · /usage in Copilot")

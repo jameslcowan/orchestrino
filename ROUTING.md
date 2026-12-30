@@ -62,7 +62,9 @@ The same settings commands work in a shell with `node bridge/index.mjs team` in 
 
 All five includes a separate worker on the lead subscription. This can use more quota. A named lead takes precedence over a default. A specific worker list replaces the workflow default, then exclusions apply. At least two workers must remain. Excluded providers cannot lead, so a conflict stops dispatch. In OpenCode, an active session choice with `/lead` takes precedence over the saved default. A one-off roster never updates saved settings.
 
-Preview in Claude Code or Codex by saying “Preview an arena with all five minus Grok to compare layouts.” In OpenCode use `/team preview arena with all five minus Grok to compare layouts`. Preview checks the selection without launching workers. Your chat client may still use its own quota.
+Preview in Claude Code or Codex by saying “Preview an arena with all five minus Grok to compare layouts.” In OpenCode use `/team preview arena with all five minus Grok to compare layouts`. The preview explains the lead choice, worker list and exclusions without launching workers. Your chat client may still use its own quota.
+
+OpenCode's `/lead status` explains the last Auto choice and lists current limits on eligibility, including cooldowns and manual-only models. The bridge checks the selected subscriptions and stops on a blocked route. Run `/orchestrino-check` in OpenCode with the bridge installed, or `node bridge/index.mjs status` from the checkout, for a fix per blocked subscription. These checks cannot predict remaining quota.
 
 ## Workflows
 
@@ -80,6 +82,16 @@ Preview in Claude Code or Codex by saying “Preview an arena with all five minu
 The optional `./usage.mjs` command shows the breakdown by model with Node 22+. The report queries OpenCode stats, the Codex app server and Grok's usage command on demand. Each CLI uses its own login, which can differ from the selected OpenCode account. Unknown means no reliable figure was returned. The report never sends a model prompt or reads credential files.
 
 Auto checks the model catalog and login metadata. It cannot see remaining subscription balances or enforce billing caps. When OpenCode reports a 429 or 402 through its retry hook, Auto temporarily skips that provider for new tasks. It never replays a failed task on another provider. Verify your Claude CLI login and overage settings. Native model selection and search can use metered routes.
+
+## Local work board
+
+From the checkout, run `node board/server.mjs` and open [the board](http://127.0.0.1:4727/). Stop with Ctrl+C. The optional server listens on loopback only. Use it on a trusted machine since other local users could access its read-only activity endpoint.
+
+1. Create a card. Pick a workflow, lead and worker group. **Copy request** and paste it into your client to start the work.
+2. Drag a card between columns or open its title to change status. Cards stay in this browser’s local storage. Clearing site data removes them.
+3. Refresh for sign-in checks, seven-day OpenCode activity and available native limits. The board never dispatches agents. A successful session does not mark a task done.
+
+Recent sessions reads up to 50 Orchestrino session records from the local OpenCode 2.6.7 database with Node’s read-only SQLite support (Node 22.13+). It skips titles, messages and file paths. Each bridge lead and worker has its own session. A missing database or unsupported schema leaves the board usable without history.
 
 ## Voice and maintenance
 

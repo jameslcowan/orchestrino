@@ -35,6 +35,11 @@ bash install.sh --lead
 opencode reload
 ```
 
-Use `/leads` to manage providers, `/lead auto` to route tasks and `/stats` or `/limits` to check usage. The default panel uses GPT, Claude and Grok.
+Use `/lead auto` for routing, `/lead status` for the reasoning and `/limits` for usage. Try `/team preview swarm with all five minus Grok to fix login` without launching workers.
+
+## Local tools
+
+- **Check subscriptions** with `/orchestrino-check` in OpenCode (bridge installed) or “Check my Orchestrino sign-ins” in Claude Code or Codex. Blocked routes include a fix.
+- **[Work board](ROUTING.md#local-work-board)** · Run `node board/server.mjs` for local Kanban, recent sessions, usage and available reset times.
 
 [All six workflows](ROUTING.md#workflows) · [Upgrades and routing](ROUTING.md) · [Routing core](core/README.md)

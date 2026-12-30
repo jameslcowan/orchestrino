@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work board · Orchestrino</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/board.css">
+<script type="module" src="/board.js"></script>
+<header><div class="wrap row">
+  <strong class="brand"><img src="/mark.svg" alt="">Orchestrino</strong>
+  <span class="local">Local workspace</span>
+  <span id="checked" role="status">Checking activity…</span>
+  <button id="refresh" class="square" aria-label="Refresh activity and usage" title="Refresh activity and usage"><svg viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg></button>
+</div></header>
+<main class="wrap">
+ <div>
+  <div class="row heading"><h1>Work board</h1><button id="add" class="primary"><span>+</span> New task</button></div>
+  <p id="warning" role="alert"></p>
+  <div id="lanes"></div>
+  <p class="hint">Cards stay in this browser. Copy a request into OpenCode, Codex or Claude Code to run it.</p>
+  <section id="activity">
+    <div class="row"><h2>Recent sessions</h2><button id="more" hidden>Show more</button></div>
+    <p class="hint">One row per OpenCode session. A single task can use several sessions.</p>
+    <p id="empty">Reading local sessions…</p>
+    <table hidden><thead><tr><th>Agent</th><th>Source</th><th>Status</th><th>Tokens</th><th>Started</th></tr></thead>
+      <tbody id="sessions"></tbody>
+    </table>
+  </section>
+ </div>
+ <aside>
+  <h2>Usage &amp; resets</h2>
+  <p class="hint">OpenCode activity over the last 7 days</p>
+  <div id="summary"></div>
+  <div id="providers"></div>
+  <p class="hint" id="limits">Token counts include cache. Reset times use this device’s clock. Native CLI accounts can differ from OpenCode.</p>
+ </aside>
+</main>
+<dialog aria-labelledby="heading">
+ <form>
+  <div class="row"><h2 id="heading">New task</h2><button id="close" type="button" class="square" aria-label="Close">×</button></div>
+  <label>Task<textarea required autofocus id="title" maxlength="280" placeholder="Compare SQLite and Postgres for offline sync" rows="3"></textarea></label>
+  <div class="choices">
+   <label>Status<select id="lane"></select></label>
+   <label>Workflow<select id="flow"><option value="swarm">Swarm</option><option value="arena">Arena</option></select></label>
+   <label>Lead<select id="lead"><option value="">Default</option></select></label>
+   <label>Workers<select id="workers"><option value="">Default team</option><option value="all">All five</option></select></label>
+  </div>
+  <div class="row footer"><button type="button" id="remove">Delete task</button><button class="primary">Save task</button></div>
+ </form>
+</dialog>
+<div id="toast" role="status"></div>
+</html>
