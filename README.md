@@ -1,23 +1,35 @@
 # Orchestrino
 
-Coordinate coding agents in [OpenCode](https://opencode.ai/). Pick a lead or let Auto choose by task, availability and feedback. Only the lead edits files.
+Run a swarm or arena from Claude Code, Codex or [OpenCode](https://opencode.ai/).
 
-Type or dictate **“Have Claude lead a swarm to fix the login bug.”**
+## Claude Code & Codex
 
-## Install
+Type or dictate **“Have Neon lead an arena with all five to compare these designs.”**
+
+Use your OpenCode subscription sign-ins for Neon, ChatGPT, Claude, Grok and GitHub Copilot. The bridge stops on unverified routes. No API-key fallback. Provider usage limits and paid overages still apply.
 
 ```sh
 git clone https://github.com/jameslcowan/orchestrino.git
 cd orchestrino
+bash bridge/install.sh
+```
+
+Linux · Node 22+ · OpenCode 2.6.7. Restart your client. [Routing, privacy and removal](bridge/README.md)
+
+- **Swarm** splits a task. Your current client applies and tests requested edits.
+- **Arena** compares independent proposals. A named lead or Auto judges them.
+
+## OpenCode
+
+Type or dictate **“Have Claude lead a swarm to fix the login bug.”** [Upgrading?](ROUTING.md#installation)
+
+```sh
+# From the same checkout
 bash install.sh --lead
 opencode reload
 ```
 
-Tested on OpenCode 2.6.7. [Upgrading?](ROUTING.md#installation)
-
-Connect GPT, Claude and Grok with `/connect` for the default panel. Manage leads with `/leads`. Switching providers can share history and consume credits.
-
-## Commands
+Connect GPT, Claude and Grok with `/connect`. Manage leads with `/leads`. Sharing history across providers can consume credits.
 
 | Command | What it does |
 |---|---|
