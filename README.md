@@ -4,26 +4,23 @@ One lead coordinates GPT, Claude and Grok. Only the lead edits files.
 
 | Command | Result |
 |---|---|
-| `/arena` | Three proposals scored against one rubric |
-| `/swarm` | GPT and Claude plan, the lead edits, Grok checks |
+| `/lead auto` | Choose a lead for each task |
+| `/arena` | Compare three independent proposals |
+| `/swarm` | Plan together, implement, verify |
 | `/council` | Three perspectives and a rebuttal |
 | `/audit` | Bugs, privacy risks and missing tests |
-| `/research` | Two researchers and a fact check with sources |
-| `/delegate` | One specialist, chosen by you or the lead |
+| `/research` | Two researchers and a fact check |
+| `/delegate` | One specialist |
 
 Connect Google AI Ultra, ChatGPT, Claude Agent and xAI in [OpenCode](https://opencode.ai/docs/providers/). Tested on 2.6.7.
 
 ```sh
-git clone https://github.com/jameslcowan/opencode-neon.git
-cd opencode-neon
 bash install.sh --lead
 opencode reload
 ```
 
-**Switch leads** between tasks with `/lead neon`, `/lead claude`, `/lead gpt` or `/lead grok`. Effort defaults to medium. Try `/lead neon xhigh`, then `/arena JSON or TOML for CLI settings?`
+Start a session with `/lead auto`. Check `/lead status`, rate with `/lead good` or `/lead bad`, or take over with `/lead claude high`.
 
-All six commands follow the session model. [`/models`](https://opencode.ai/docs/models/#select) also works and may include metered routes. Omit `--lead` for fixed Neon and Markdown only.
+**Privacy** · Switching leads can send session history to another provider. [Google’s Ultra pilot](https://opencode.ai/docs/providers/#google) permits human review.
 
-`--claude-search` pins [global search](https://opencode.ai/docs/websearch/#claude-agent) to Claude. Before reinstalling, run `bash install.sh --remove`.
-
-**Privacy** · Switching can share session history with another provider. [Google’s Ultra pilot](https://opencode.ai/docs/providers/#google) permits human review. Plan limits apply.
+[Routing, dictation and uninstall](ROUTING.md)
