@@ -1,0 +1,5 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Use Claude Max for OpenCode web search. Avoid random search-provider failover.
+  "websearch": { "provider": "claude-agent" }
+}

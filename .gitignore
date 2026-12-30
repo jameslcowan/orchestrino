@@ -1,0 +1,11 @@
+.env*
+*.key
+*.pem
+*.log
+*.sqlite*
+service.json
+auth.json
+credentials*.json
+.opencode/
+node_modules/
+.DS_Store
