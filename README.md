@@ -1,45 +1,35 @@
 # Orchestrino
 
-Coordinate coding agents from **Claude Code, Codex or [OpenCode](https://opencode.ai/)**. Pick a lead or let Orchestrino choose by task. [Replay a real run](https://jameslcowan.github.io/orchestrino/#replay).
+Coordinate **Neon, GPT, Claude, Grok and Copilot** from OpenCode, Claude Code or Codex. [Replay a real run](https://jameslcowan.github.io/orchestrino/#replay).
 
-- **Swarm** splits the work across agents. One agent applies and tests the changes.
-- **Arena** compares independent proposals and picks a winner or tie. No edits.
+- **Swarm** divides a task among workers. The lead combines their answers.
+- **Arena** compares independent proposals and picks a winner or tie.
 
-“All five” gives every subscription a worker, including the lead’s. Say “minus Grok” to exclude a provider or “without the lead” to keep it as judge only. [Save teams and switch defaults](ROUTING.md#teams).
+> Have Neon lead a swarm with all five minus Grok to fix the parser.
+
+“All five” includes a separate worker on the lead subscription. Say “without the lead” to omit that worker. [Save teams and switch defaults](ROUTING.md#teams).
 
 ## Setup
 
-Connect your subscriptions in OpenCode with `/connect`, then clone the repo.
+Connect subscriptions in OpenCode with `/connect`, then choose your client.
 
 ```sh
 git clone https://github.com/jameslcowan/orchestrino.git
 cd orchestrino
 ```
 
-### Claude Code & Codex
+**Claude Code or Codex** · Run `bash bridge/install.sh` and restart your client. Requires Linux, Node 22+ and OpenCode 2.6.7. The bridge stops on unverified routes. No API-key fallback. Plan limits and overages still apply. [Bridge guide](bridge/README.md)
 
-On Linux with Node 22+ and OpenCode 2.6.7, run `bash bridge/install.sh`. Restart your client, then type or dictate a request.
+**OpenCode** · Run `bash install.sh --lead`, then `opencode reload`. Try `/lead auto`, `/lead status` and `/limits`. [All six workflows](ROUTING.md#workflows)
 
-> Have Neon lead an arena with all five to compare these designs.
+## Run from your phone
 
-> Have Claude lead a swarm with all five minus Grok to fix the parser.
-
-Use Neon, ChatGPT, Claude, Grok and GitHub Copilot. The bridge stops if it can’t verify a subscription. No API-key fallback. Provider limits and paid overages still apply.
-
-[Previews, privacy and removal](bridge/README.md)
-
-### OpenCode
+The optional board shares cards, usage and available resets across devices. Dictate a task, choose workers, watch progress and review results. Pair over Tailscale and opt into review alerts.
 
 ```sh
-bash install.sh --lead
-opencode reload
+# After installing the bridge, with Node 22.13+
+npm ci --prefix board --ignore-scripts
+node board/server.mjs --runner
 ```
 
-Use `/lead auto` for routing, `/lead status` for the reasoning and `/limits` for usage. Try `/team preview swarm with all five minus Grok to fix login` without launching workers.
-
-## Local tools
-
-- **Check subscriptions** with `/orchestrino-check` in OpenCode (bridge installed) or “Check my Orchestrino sign-ins” in Claude Code or Codex. Blocked routes include a fix.
-- **[Work board](ROUTING.md#local-work-board)** · Run `node board/server.mjs` for local Kanban, recent sessions, usage and available reset times.
-
-[All six workflows](ROUTING.md#workflows) · [Upgrades and routing](ROUTING.md) · [Routing core](core/README.md)
+Open the single-use link printed on your host. Approval marks a proposal accepted. Your coding client handles edits and tests. [Phone setup and privacy](ROUTING.md#local-work-board) · [Interactive example](https://jameslcowan.github.io/orchestrino/#board)

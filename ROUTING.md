@@ -85,13 +85,47 @@ Auto checks the model catalog and login metadata. It cannot see remaining subscr
 
 ## Local work board
 
-From the checkout, run `node board/server.mjs` and open [the board](http://127.0.0.1:4727/). Stop with Ctrl+C. The optional server listens on loopback only. Use it on a trusted machine since other local users could access its read-only activity endpoint.
+The board is optional. Both the server and the guarded runner run on your Linux host. A browser can track work and receive results without installing a coding client. Keep the host awake and connected.
 
-1. Create a card. Pick a workflow, lead and worker group. **Copy request** and paste it into your client to start the work.
-2. Drag a card between columns or open its title to change status. Cards stay in this browser’s local storage. Clearing site data removes them.
-3. Refresh for sign-in checks, seven-day OpenCode activity and available native limits. The board never dispatches agents. A successful session does not mark a task done.
+### Start on the host
 
-Recent sessions reads up to 50 Orchestrino session records from the local OpenCode 2.6.7 database with Node’s read-only SQLite support (Node 22.13+). It skips titles, messages and file paths. Each bridge lead and worker has its own session. A missing database or unsupported schema leaves the board usable without history.
+Use Node 22.13+ with npm. Install the [bridge](bridge/README.md) for launches. Check the five subscription routes with `node bridge/index.mjs status` or `/orchestrino-check` in OpenCode.
+
+```sh
+npm ci --prefix board --ignore-scripts
+node board/server.mjs --runner
+```
+
+Open the single-use link in the terminal and confirm your device. For a new link, run `node board/server.mjs pair` in another terminal on the same machine. The host address is [127.0.0.1:4727](http://127.0.0.1:4727/). Keep pairing links private. Stop with Ctrl+C. Omit `--runner` to disable launches while keeping the board and copyable requests.
+
+If you used the old board, visit the original address in the original browser and choose **Import**. It copies cards by ID, skips duplicates and leaves your browser data intact. Browser storage belongs to its [original address](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage).
+
+### Pair a phone
+
+1. Sign in to Tailscale with the same personal account on the host and phone. Use an untagged host with MagicDNS. Check [Tailscale HTTPS](https://tailscale.com/docs/how-to/set-up-https-certificates) before enabling it. A public certificate log records your machine’s DNS name.
+2. Run `node board/server.mjs remote` for your private address. Restart the board with `node board/server.mjs --runner --tailscale`.
+3. Verify that port 8443 is unused in `tailscale serve status`. In another terminal run `tailscale serve --bg --https=8443 http://127.0.0.1:4727`. Use [Serve](https://tailscale.com/docs/features/tailscale-serve) only. Do not use Funnel or publish the board on the internet.
+4. From **Devices** in your paired host browser, choose **Pair a phone**. Scan the QR code and confirm on the phone. Each invitation is valid once for 10 minutes. A new invitation replaces the previous unused code for that address.
+5. Use your browser’s **Install** or **Add to Home Screen** action. If the installed app has separate storage, generate another invitation and enter its code in the app. The bell enables alerts. On [iOS and iPadOS 16.4+](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), open the installed app to request push permission.
+
+Paired devices can read cards and results, spend subscription quota when the runner is enabled, and make decisions. Sessions last 30 days. Revoke a device under **Devices** on the host. To disable sharing, remove only this route with `tailscale serve --https=8443 off` and restart without `--tailscale`. Pairing the board is separate from Codex remote control.
+
+### Follow a task
+
+1. Check usage and available resets. Usage refreshes separately from progress and may refer to a different native CLI account. Unknown limits stay unknown.
+2. Choose **New task**. Type or dictate using your keyboard. Supported browsers can also use **Dictate** after confirmation. Speech services may process your audio. Review the text before saving.
+3. Pick a swarm or arena, a lead and a team. Default uses your saved settings. Auto selects by task. You can explicitly choose two to five workers.
+4. **Preview** shows the selected team and why. Choose **Launch** within two minutes to confirm that version of the card. The host checks subscriptions before dispatch. Workers see the title and brief. The lead also sees the proposals. Keep private material out of the brief.
+5. Follow each worker and the separate lead. A visible board checks every three seconds. One job runs at a time. A local stop can leave provider work in flight. Interrupted jobs are never automatically replayed.
+6. Open the review banner or notification. **Approve** moves a card to Done. **Reject** returns it to To do. The first decision wins. Unanswered reviews expire after 24 hours. History preserves previous runs. A board run cannot read a repository, edit files or run shell commands. Review the output before copying it to your coding client.
+
+### Data and troubleshooting
+
+- The host stores cards, briefs, results, device sessions and push settings in `~/.local/share/orchestrino/board/board.sqlite`, a private local file. It is separate from OpenCode’s own archived sessions. Deleting a card removes its board history. Treat the host and its backups as sensitive.
+- Only the host reads OpenCode’s recent session metadata. These are individual sessions, not completed tasks. Progress comes directly from the board runner. CLI sessions started elsewhere do not automatically update a card.
+- Background alerts are optional and depend on browser support, permissions and connectivity. The browser’s push service delivers an encrypted run ID. Notifications contain no task text. The board also lists pending reviews. No offline edits or cached result pages.
+- If a device goes offline, reconnect and check the saved state before launching or deciding again. If an edit conflicts with a newer version, reopen the card. No silent overwrite.
+- The public GitHub site is an illustration. It never connects to the private board.
 
 ## Voice and maintenance
 
@@ -104,4 +138,4 @@ With `--lead`, use your system dictation shortcut in the normal OpenCode prompt 
 
 Start with the request and name the lead you want. The [local rules](core/intent.mjs) recognize common phrasing. Questions like “What does swarm do?” pass through. Use an idle main session. A simple switch submitted with Enter in the terminal runs locally. Other clients may generate a brief acknowledgment.
 
-Run `bash tests/install.sh` and `node --experimental-default-type=module --test tests/*.mjs` to test without model calls. Uninstall with `bash install.sh --remove`, then reload. This preserves edited files, lead preferences and OpenCode session data.
+After installing the board dependencies, run `bash tests/install.sh`, `bash tests/bridge-install.sh` and `node --experimental-default-type=module --test tests/*.mjs` to test without model calls. Uninstall with `bash install.sh --remove`, then reload. This preserves edited files, lead preferences and OpenCode session data.

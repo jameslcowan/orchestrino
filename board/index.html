@@ -1,23 +1,42 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#faf9f5">
 <title>Work board · Orchestrino</title>
 <link rel="icon" href="/mark.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/board.css">
 <script type="module" src="/board.js"></script>
-<header><div class="wrap row">
+<header id="top" class="loading"><div class="wrap row">
   <strong class="brand"><img src="/mark.svg" alt="">Orchestrino</strong>
-  <span class="local">Local workspace</span>
-  <span id="checked" role="status">Checking activity…</span>
-  <button id="refresh" class="square" aria-label="Refresh activity and usage" title="Refresh activity and usage"><svg viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg></button>
+  <span class="local" id="scope">Work board</span>
+  <span id="checked" role="status">Connecting…</span>
+  <button id="refresh" class="square" aria-label="Refresh board and usage" title="Refresh board and usage"><svg viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg></button>
+  <div id="alerts"></div>
+  <button id="devices" class="square" aria-label="Devices and installation" title="Devices and installation"><svg viewBox="0 0 24 24"><path d="M10 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1M6 20h4m-1 0v-4"/><rect x="13" y="9" width="9" height="13" rx="2"/><path d="M17 19h1"/></svg></button>
 </div></header>
-<main class="wrap">
+<div id="gate" class="wrap" hidden>
+ <form id="pair">
+  <h1>Pair this device</h1>
+  <p id="pair-help">On the host, run <code>node board/server.mjs pair</code> in the Orchestrino folder. On a phone, use the invitation from the host’s Devices menu.</p>
+  <label>Pairing code<input id="code" type="text" required autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="24"></label>
+  <label>Device name<input id="label" type="text" required maxlength="60" placeholder="My phone"></label>
+  <p id="pair-error" role="alert" class="issue"></p>
+  <button class="primary">Pair device</button>
+ </form>
+</div>
+<main class="wrap" hidden>
  <div>
   <div class="row heading"><h1>Work board</h1><button id="add" class="primary"><span>+</span> New task</button></div>
+  <nav><a href="#usage">Usage &amp; resets</a><a href="#activity">Recent sessions</a></nav>
   <p id="warning" role="alert"></p>
+  <p id="offline" role="status" hidden>Connection lost. Showing the last saved board. Keep the host online and reconnect.</p>
+  <button id="import" hidden>Import cards from this browser</button>
+  <button id="reviews" hidden></button>
   <div id="lanes"></div>
-  <p class="hint">Cards stay in this browser. Copy a request into OpenCode, Codex or Claude Code to run it.</p>
+  <p class="hint" id="help"></p>
   <section id="activity">
     <div class="row"><h2>Recent sessions</h2><button id="more" hidden>Show more</button></div>
     <p class="hint">One row per OpenCode session. A single task can use several sessions.</p>
@@ -27,26 +46,42 @@
     </table>
   </section>
  </div>
- <aside>
-  <h2>Usage &amp; resets</h2>
+ <aside id="usage">
+  <div class="row"><h2>Usage &amp; resets</h2><a href="#top">Board ↑</a></div>
   <p class="hint">OpenCode activity over the last 7 days</p>
   <div id="summary"></div>
   <div id="providers"></div>
   <p class="hint" id="limits">Token counts include cache. Reset times use this device’s clock. Native CLI accounts can differ from OpenCode.</p>
  </aside>
 </main>
-<dialog aria-labelledby="heading">
- <form>
+<dialog id="editor" aria-labelledby="heading">
+ <form id="edit">
   <div class="row"><h2 id="heading">New task</h2><button id="close" type="button" class="square" aria-label="Close">×</button></div>
-  <label>Task<textarea required autofocus id="title" maxlength="280" placeholder="Compare SQLite and Postgres for offline sync" rows="3"></textarea></label>
+  <div class="row"><label for="title">Task</label>
+    <button id="mic" class="action" type="button" hidden><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg> <span>Dictate</span></button>
+  </div>
+  <textarea required autofocus id="title" maxlength="280" placeholder="Compare SQLite and Postgres for offline sync" rows="4"></textarea>
+  <p class="hint" id="voice" role="status">Type or use your keyboard’s microphone.</p>
+  <label for="brief">Brief (optional)</label>
+  <textarea id="brief" maxlength="6000" rows="3" placeholder="Context and success criteria. Leave out secrets."></textarea>
   <div class="choices">
    <label>Status<select id="lane"></select></label>
    <label>Workflow<select id="flow"><option value="swarm">Swarm</option><option value="arena">Arena</option></select></label>
-   <label>Lead<select id="lead"><option value="">Default</option></select></label>
-   <label>Workers<select id="workers"><option value="">Default team</option><option value="all">All five</option></select></label>
+   <label>Lead<select id="lead"><option value="">Default</option><option value="auto">Auto</option></select></label>
+   <label>Workers<select id="workers"><option value="">Default team</option><option value="all">All five</option><option value="custom">Choose…</option></select></label>
   </div>
+  <fieldset id="custom" hidden><legend>Pick at least two workers</legend></fieldset>
+  <p class="hint">You’ll see the route and confirm before launch.</p>
+  <p id="save-error" class="issue" role="alert"></p>
   <div class="row footer"><button type="button" id="remove">Delete task</button><button class="primary">Save task</button></div>
  </form>
+</dialog>
+<dialog id="detail" aria-labelledby="detail-title">
+ <div class="row"><h2 id="detail-title"></h2><button id="dismiss" class="square" aria-label="Close">×</button></div>
+ <div id="content"></div>
+ <p id="detail-notice" class="hint" role="status"></p>
+ <p id="detail-error" class="issue" role="alert"></p>
+ <div id="actions" class="row footer"></div>
 </dialog>
 <div id="toast" role="status"></div>
 </html>

@@ -75,6 +75,33 @@ byId("watch").addEventListener("click", () => {
   byId("arena").querySelector(".start").click()
 })
 
+// A self-paced example. It never contacts a user's private board.
+const phone = document.querySelector(".phone")
+function screen(id) {
+  for (const pane of phone.querySelectorAll(".screen")) pane.hidden = pane.id !== id
+}
+phone.querySelector(".decision").hidden = false
+screen("choose")
+for (const button of phone.querySelectorAll("[data-next]")) {
+  button.onclick = () => {
+    const next = button.dataset.next
+    if (next === "progress") {
+      for (const lead of phone.querySelectorAll("[data-lead]")) lead.textContent = byId("example-lead").value
+    }
+    if (next === "decision") {
+      const accepted = button.dataset.choice === "approve"
+      byId(next).querySelector("h3").textContent = accepted ? "Proposal approved" : "Proposal rejected"
+      byId(next).querySelector("p").textContent = accepted
+        ? "Task marked done. Copy the plan into your coding client when you’re ready to build."
+        : "Task returned to To do. You can refine the request or pick a different team for your next run."
+      byId("handoff").hidden = !accepted
+      byId("handoff").querySelector("code").textContent = byId("proposal").textContent
+    }
+    screen(next)
+    byId(next).querySelector("h3").focus({preventScroll:true})
+  }
+}
+
 for (const button of document.querySelectorAll(".copy")) {
   button.hidden = false
   button.onclick = async () => {

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Orchestrino — Your AI agents, in concert</title>
-  <meta name="description" content="Coordinate AI coding agents from Claude Code, Codex or OpenCode using your existing subscriptions. Replay a real five-agent run.">
+  <meta name="description" content="Coordinate coding agents in Claude Code, Codex or OpenCode with your existing subscriptions. Run a swarm from your phone with a private work board.">
   <meta name="theme-color" content="#faf9f4">
   <meta property="og:title" content="Orchestrino — Your AI agents, in concert">
   <meta property="og:description" content="One request, multiple coding agents. See a five-agent arena and a three-agent swarm in action.">
@@ -25,6 +25,7 @@
     <a class="brand" href="#top" aria-label="Orchestrino home"><img src="assets/mark.svg" alt="" width="37" height="34">Orchestrino</a>
     <nav aria-label="Main">
       <a href="#replay">How it works</a>
+      <a href="#board">Mobile<span> board</span></a>
       <a href="#install">Install</a>
       <a href="https://github.com/jameslcowan/orchestrino#readme">Docs <svg class="icon"><use href="#external"/></svg></a>
     </nav>
@@ -99,7 +100,7 @@
               </details>
               <details class="lead" data-start="36.513" data-end="60.759" open>
                 <summary><img src="assets/gemini.svg" alt="">Neon <b>Lead</b><span class="bar"></span><small>24.2s</small></summary>
-                <p><strong>Neon picked proposal one.</strong> It came from the separate Neon worker. Start with a local setup check that gives one reason and one fix per problem. Add routing explanations next. These are recommendations for future work.</p>
+                <p><strong>Neon picked proposal one.</strong> The separate Neon worker recommended a local check with one fix per blocked sign-in. We added that check and routing explanations. Try <code>/orchestrino-check</code> in OpenCode with the bridge installed.</p>
               </details>
             </div>
             <div class="caption">Select an agent to read a summary. Timings come from the recorded run.</div>
@@ -151,6 +152,59 @@
         <p><strong>Browser testing.</strong> We used agent-browser to try both replays, switch installers and check the page on small screens. One tablet check caught a musical note overlapping a button.</p>
         <p><a href="https://github.com/jameslcowan/orchestrino/tree/main/docs">View the page source</a></p>
       </details>
+    </section>
+    <section id="board" aria-labelledby="board-title">
+      <div class="wrap block">
+        <div>
+          <h2 id="board-title">Run a swarm from your phone</h2>
+          <p class="sub">Host the optional board on your laptop or VPS. Pair your phone over Tailscale with a QR code and add the board to your home screen.</p>
+          <p class="sub">Dictate a task with your keyboard’s mic, preview your team and follow each agent’s progress. Check usage and available reset times. On supported phones, turn on review alerts.</p>
+          <p class="sub">Workers propose changes without editing your files. Approve or reject the plan, then choose what to copy into your coding client.</p>
+          <a href="https://github.com/jameslcowan/orchestrino/blob/main/ROUTING.md#local-work-board">Set up your private board <svg class="icon"><use href="#external"/></svg></a>
+        </div>
+        <div class="phone" role="group" aria-label="Mobile board example">
+          <div class="phone-top"><img src="assets/mark.svg" width="23" height="21" alt="">Orchestrino <small>Example</small></div>
+          <div class="screen" id="choose" hidden>
+            <h3 tabindex="-1">New swarm</h3>
+            <p>“How can I edit a task on my phone without losing a newer edit from my laptop?”</p>
+            <label>Lead
+              <select id="example-lead"><option>Neon</option><option>Claude</option><option>Grok</option></select>
+            </label>
+            <p class="workers">Workers <img src="assets/openai.svg" alt="">GPT <img src="assets/githubcopilot.svg" alt="">Copilot</p>
+            <button class="button primary" data-next="progress">Start example</button>
+          </div>
+          <div class="screen" id="progress" hidden>
+            <h3 tabindex="-1">Swarm in progress</h3>
+            <p>Your host checks the team’s sign-ins before launch. A failed check stops the run.</p>
+            <ul>
+              <li><img src="assets/openai.svg" alt="">GPT <span>Finished</span></li>
+              <li><img src="assets/githubcopilot.svg" alt="">Copilot <span>Working</span></li>
+              <li><b data-lead>Neon</b> (lead) <span>Waiting</span></li>
+            </ul>
+            <button class="button primary" data-next="review">Show result</button>
+          </div>
+          <div class="screen" id="review">
+            <h3 tabindex="-1">Ready for review</h3>
+            <p><strong data-lead>Neon</strong> combined both answers.</p>
+            <p id="proposal">If another device saved a newer edit, show both versions and ask which to keep.</p>
+            <p class="caption">Approve to mark the task done. Reject to send it back to To do.</p>
+            <div class="decision" hidden>
+              <button class="button" data-next="decision" data-choice="reject">Reject</button>
+              <button class="button primary" data-next="decision" data-choice="approve">Approve</button>
+            </div>
+          </div>
+          <div class="screen" id="decision" hidden>
+            <h3 tabindex="-1"></h3>
+            <p></p>
+            <div id="handoff" hidden>
+              <code></code>
+              <button class="copy" hidden><svg class="icon"><use href="#copy"/></svg><span aria-live="polite">Copy</span></button>
+            </div>
+            <button class="button" data-next="choose">Restart example</button>
+          </div>
+          <p class="caption">Demo only. No model calls.</p>
+        </div>
+      </div>
     </section>
     <section id="install" aria-labelledby="start-title">
       <div class="wrap block">

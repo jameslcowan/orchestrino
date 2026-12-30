@@ -4,33 +4,191 @@ import { mkdtempSync, rmSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { request } from "node:http"
+import { once } from "node:events"
+import { setImmediate } from "node:timers/promises"
+import { DatabaseSync } from "node:sqlite"
+import { randomUUID } from "node:crypto"
 import { board, recent } from "../board/server.mjs"
+import { initialize, invite, openStore, cards, result, mutate } from "../board/store.mjs"
+import { runner } from "../board/runner.mjs"
 
-test("the board only serves local assets and same-origin reads, with no task or run endpoint", async t => {
-  let calls = 0
-  const server = board(async () => ({ calls: ++calls }))
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
-  t.after(() => server.close())
-  const get = (path, headers = {}, method = "GET") => new Promise((resolve, reject) => {
-    request({ method, hostname: "127.0.0.1", port: server.address().port, path, headers }, response => {
-      let data = ""
-      response.on("data", chunk => { data += chunk })
-      response.on("end", () => resolve({ status: response.statusCode, headers: response.headers, data }))
-    }).on("error", reject).end()
-  })
-  const header = { "x-orchestrino": "board" }
-  assert.equal((await get("/")).status, 200)
-  for (const file of ["/overview", "/../bridge/guard.mjs", "/run", "/tasks", "/.git/config"])
-    assert.equal((await get(file)).status, 404)
-  for (const extra of [{ host: "example.org" }, { origin: "https://example.org" }, { "sec-fetch-site": "cross-site" }])
-    assert.equal((await get("/overview", { ...header, ...extra })).status, 403)
-  assert.equal((await get("/overview", header, "POST")).status, 403)
-  assert.equal(calls, 0)
-  const response = await get("/overview", header)
-  assert.equal(response.headers["cache-control"], "no-store")
-  assert.deepEqual(JSON.parse(response.data), { calls: 1 })
+const task = { title:"Test this with all five minus GPT", brief:"Have Grok lead a swarm", flow:"swarm", lead:"neon", workers:["gpt","neon"], lane:0 }
+const remote = { origin:"https://test.private.ts.net:8443", login:"owner@example.test" }
+const proxy = { host:new URL(remote.origin).host, "x-forwarded-host":new URL(remote.origin).host,
+  "x-forwarded-proto":"https", "tailscale-user-login":remote.login }
+
+async function fixture(t, options = {}) {
+  const db = initialize(new DatabaseSync(":memory:"))
+  const launches = [], sent = []
+  let reads = 0
+  const server = board({ db, remote, enabled:true, check:async () => new Map(),
+    read:async () => ({checked:Date.now(),reads:++reads}), push:{send:async id => sent.push(id)},
+    ask:async (name,prompt) => {launches.push(name); return "answer from " + name}, ...options })
+  server.listen(0, "127.0.0.1")
+  await once(server,"listening")
+  const port = server.address().port
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); db.close() })
+  const origin = "http://127.0.0.1:" + port
+  function client(phone = false) {
+    const base = phone ? remote.origin : origin
+    let cookie
+    return async (path,body,extra={}) => {
+      const headers = { "x-orchestrino":"board", ...(phone && proxy), ...(cookie && {cookie}),
+        ...(body && {origin:base,"content-type":"application/json"}), ...extra }
+      return new Promise((resolve,reject) => {
+        const req = request({ method:body?"POST":"GET",hostname:"127.0.0.1",port,path,headers }, res => {
+          const set = res.headers["set-cookie"]?.[0]
+          if (set) cookie = set.split(";")[0]
+          let text = ""
+          res.on("data",chunk => { text += chunk })
+          res.on("end",() => resolve({ status:res.statusCode, set, text, json:res.headers["content-type"] === "application/json" ? JSON.parse(text):null }))
+        })
+        req.on("error",reject)
+        req.end(body && JSON.stringify(body))
+      })
+    }
+  }
+  const host = client()
+  const {code} = invite(db,origin)
+  const paired = await host("/pair",{label:"Desktop",code})
+  assert.match(paired.set,/HttpOnly; SameSite=Strict/)
+  return { host, client, launches, sent, db, origin }
+}
+
+test("the board authenticates reads, validates the exact origin and refuses untrusted proxies", async t => {
+  const {host,client} = await fixture(t)
+  const guest = client()
+  for (const path of ["/","/manifest.webmanifest","/sw.js","/icon-192.png","/board.js"])
+    assert.equal((await guest(path)).status,200)
+  for (const path of ["/state","/overview","/push","/runs/"+randomUUID()])
+    assert.equal((await guest(path)).status,401)
+  for (const path of ["/../bridge/guard.mjs","/board.sqlite","/.git/config","/run"])
+    assert.equal((await host(path)).status,404)
+  for (const headers of [{host:"wrong.test"},{origin:"null"},{"sec-fetch-site":"cross-site"},
+    {"x-forwarded-host":"example.org"},{"x-orchestrino":""},{"tailscale-user-login":remote.login}])
+    assert.equal((await host("/overview",null,headers)).status,403)
+  assert.equal((await host("/cards",task,{origin:remote.origin})).status,403)
+  assert.equal((await host("/cards",task,{"content-type":"text/plain"})).status,415)
+  assert.equal((await client(true)("/state",null,{"tailscale-user-login":"other@example.test"})).status,403)
+  assert.equal((await host("/overview")).json.reads,1)
+  assert.equal((await host("/overview")).json.reads,1)
 })
 
+test("invitations are host-only, scoped to the intended origin, expiring, single-use and revocable", async t => {
+  const {host,client,db,origin} = await fixture(t)
+  const phone = client(true), other = client(true)
+  const {code,qr,url} = (await host("/invite",{})).json
+  assert.equal(url,remote.origin+"/#pair="+code)
+  assert.match(qr,/^data:image\/gif/)
+  const body = { label:"Phone",code }
+  assert.equal((await client()("/pair",body)).status,403)
+  const pair = await Promise.all([phone("/pair",body),other("/pair",body)])
+  assert.deepEqual(pair.map(r=>r.status).sort(),[200,403])
+  assert.match(pair.find(r=>r.set).set,/__Host-orchestrino=.*Secure/)
+  const paired = pair[0].set ? phone : other
+  assert.equal((await paired("/invite",{})).status,404)
+  assert.equal((await paired("/state")).json.host,false)
+  const id = (await host("/state")).json.devices.find(d=>!d.current).id
+  assert.equal((await host("/revoke",{id})).status,200)
+  assert.equal((await paired("/state")).status,401)
+  const expired = invite(db,origin)
+  db.exec("UPDATE invites SET expires=0")
+  assert.equal((await client()("/pair",{label:"New",code:expired.code})).status,403)
+})
+
+test("sync preserves browser cards and stale edits never overwrite newer revisions", async t => {
+  const {host} = await fixture(t)
+  const legacy = { ...task, id:randomUUID(),workers:"all" }
+  assert.equal((await host("/import",{cards:[legacy]})).json.imported,1)
+  const card = (await host("/state")).json.cards[0]
+  assert.equal(card.workers.length,5)
+  assert.equal((await host("/cards",{...card,title:"New"})).status,200)
+  assert.equal((await host("/cards",card)).status,409)
+  assert.equal((await host("/delete",card)).status,409)
+  assert.equal((await host("/import",{cards:[legacy]})).json.imported,0)
+  assert.equal((await host("/state")).json.cards[0].title,"New")
+  for (const invalid of [{lead:"api"},{workers:["gpt","gpt"]},{flow:"shell"},{lane:5},{brief:"x".repeat(6001)}])
+    assert.equal((await host("/cards",{...task,...invalid})).status,400)
+})
+
+test("one launch per confirmation, explicit workers win over task prose, single decision and history", async t => {
+  const {host,client,launches,sent} = await fixture(t)
+  const phone = client(true)
+  await phone("/pair",{label:"Mobile",code:(await host("/invite",{})).json.code})
+  const ref = { ...(await host("/cards",task)).json,version:1 }
+  const route = (await phone("/preview",ref)).json
+  assert.deepEqual(route.workers,task.workers)
+  assert.equal(route.lead,"neon")
+  const body = { ...ref,ticket:route.ticket }
+  assert.equal((await host("/launch",body)).status,409)
+  const attempts = await Promise.all([phone("/launch",body),phone("/launch",body)])
+  assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409])
+  const {id} = attempts.find(r=>r.status===200).json
+  await setImmediate()
+  assert.deepEqual(launches,["gpt","neon","neon"])
+  assert.deepEqual(sent,[id])
+  const card = (await host("/state")).json.cards[0]
+  assert.equal(card.run.state,"review")
+  assert.equal(card.run.leadState,"done")
+  assert.equal(card.run.result,undefined)
+  assert.equal((await host("/delete",card)).status,409)
+  assert.match((await phone("/runs/"+id)).json.result,/answer from neon/)
+  assert.equal((await phone("/review",{id,decision:"approved"})).status,200)
+  assert.equal((await host("/review",{id,decision:"rejected"})).status,409)
+  const done = (await host("/state")).json.cards[0]
+  assert.equal(done.lane,2)
+  assert.equal((await host("/cards",{...done,title:"Next revision"})).status,200)
+  assert.equal((await host("/state")).json.cards[0].run,null)
+  assert.equal((await host("/history?card="+card.id)).json.runs[0].state,"approved")
+  assert.equal((await host("/runs/"+id)).json.title,task.title)
+})
+
+test("opt-in execution, blocked preflight and cancellation never retry, launch a lead or send an alert", async t => {
+  const disabled = await fixture(t,{enabled:false})
+  assert.equal((await disabled.host("/preview",{})).status,403)
+  const guarded = await fixture(t,{check:async () => new Map([["gpt","Sign in again."]])})
+  const start = async host => {
+    const ref = { ...(await host("/cards",task)).json,version:1 }
+    const { ticket } = (await host("/preview",ref)).json
+    return (await host("/launch",{...ref,ticket})).json.id
+  }
+  const blocked = await start(guarded.host)
+  assert.match(result(guarded.db,blocked).error,/Sign in again/)
+  assert.deepEqual(guarded.launches,[])
+  const calls = []
+  const live = await fixture(t,{ask:(name,_,signal) => new Promise((res,rej)=>{
+    calls.push(name); signal.addEventListener("abort",()=>rej(Error("aborted")),{once:true})
+  })})
+  const id = await start(live.host)
+  assert.equal((await live.host("/runs/"+id)).json.state,"running")
+  await live.host("/cancel",{id})
+  await setImmediate()
+  assert.equal(result(live.db,id).state,"interrupted")
+  assert.deepEqual(calls,task.workers)
+  assert.deepEqual(live.sent,[])
+})
+
+test("crash recovery preserves cards, interrupts open jobs and expires old approvals without dispatch", async t => {
+  const dir = mkdtempSync(join(tmpdir(),"orchestrino-db-"))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  let db = openStore(dir)
+  const options = { enabled:true,check:async()=>new Map(),ask:async()=>"proposal" }
+  const engine = runner(db,options)
+  const ref = {...mutate(db,"/cards",task),version:1}
+  const {id} = engine.launch({...ref,...engine.preview(ref,"device")},"device")
+  await setImmediate()
+  assert.equal(result(db,id).state,"review")
+  db.exec("UPDATE runs SET reviewExpires=0")
+  assert.throws(()=>engine.review({id,decision:"approved"},"device"),/changed/)
+  engine.expire()
+  assert.equal(cards(db)[0].lane,0)
+  db.exec("UPDATE runs SET state='running',result=NULL")
+  db.close()
+  db = openStore(dir)
+  runner(db).recover()
+  assert.equal(cards(db)[0].run.state,"interrupted")
+  db.close()
+})
 test("recent uses only session metadata, filters roles and handles missing history without creating it", async t => {
   const dir = mkdtempSync(join(tmpdir(), "orchestrino-board-"))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
