@@ -1,23 +1,34 @@
 # Orchestrino
 
-Conduct a team of AI coding agents from one prompt. Choose who leads or let the task decide.
+Coordinate coding agents in [OpenCode](https://opencode.ai/). Pick a lead or let Auto choose by task, availability and feedback. Only the lead edits files.
 
-**First supported host** · OpenCode 2.6.7
+Type or dictate **“Have Claude lead a swarm to fix the login bug.”**
+
+## Install
 
 ```sh
+git clone https://github.com/jameslcowan/orchestrino.git
+cd orchestrino
 bash install.sh --lead
 opencode reload
 ```
 
-| Say or type | Shortcut |
+Tested on OpenCode 2.6.7. [Upgrading?](ROUTING.md#installation)
+
+Connect GPT, Claude and Grok with `/connect` for the default panel. Manage leads with `/leads`. Switching providers can share history and consume credits.
+
+## Commands
+
+| Command | What it does |
 |---|---|
-| Show my leads | `/leads` |
-| Switch to Copilot | `/lead copilot` |
-| Turn on auto routing | `/lead auto` |
-| Run an arena to compare two designs | `/arena` |
-| Have Claude lead a swarm to fix login | `/swarm` with Claude selected |
-| Show my resets | `/limits` |
+| `/lead auto` | Route each task. Rate results with `/lead good` or `/lead bad`. |
+| `/lead <name>` | Switch to `neon`, `gpt`, `claude`, `grok`, `copilot` or your alias. |
+| `/arena` | Compare three independent proposals. |
+| `/swarm` | Split the work, implement and verify. |
+| `/council` | Debate a decision. |
+| `/audit` | Find bugs, privacy risks and missing tests. |
+| `/research` | Check sources in parallel. |
+| `/delegate` | Ask one specialist. |
+| `/stats` · `/limits` | View activity and available quota resets. |
 
-Connect accounts with `/connect`. The default panel uses GPT, Claude and Grok. Switching providers can share session history and consume plan credits.
-
-[Setup and workflows](ROUTING.md) · [Portable routing core](core/README.md)
+[Routing, dictation and usage](ROUTING.md) · [Portable routing core](core/README.md)

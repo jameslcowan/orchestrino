@@ -1,6 +1,10 @@
 # Routing
 
-Run `bash install.sh --lead` from the checkout, then `opencode reload`. Add `--claude-search` to use [Claude for global web search](https://opencode.ai/docs/websearch/#claude-agent). Omit `--lead` for the six fixed-Neon Markdown workflows. Remove a previous install before changing modes.
+## Installation
+
+Run `bash install.sh --lead` from the checkout, then `opencode reload`. Add `--claude-search` to use [Claude for global web search](https://opencode.ai/docs/websearch/#claude-agent). Omit `--lead` for the six fixed-Neon Markdown workflows.
+
+To upgrade from OpenCode Neon or change modes, run `bash install.sh --remove` before reinstalling. The installer preserves edited files. Resolve any reported conflicts, then run the install and reload commands above.
 
 ## Accounts and leads
 
@@ -15,7 +19,7 @@ New and changed leads start in manual mode. GitHub Copilot defaults to GPT-5.3 C
 Start a fresh session before switching providers if the history is sensitive. The lead receives conversation context. Workers receive task briefs and may inspect project files.
 
 - `/lead auto` enables local routing in this conversation. It starts with Neon when available. The eligible leads at activation form the candidate pool.
-- `/lead neon`, `/lead gpt`, `/lead claude` `/lead grok` or `/lead copilot` selects a fixed lead. Append `low`, `medium`, `high` or `xhigh` to control effort.
+- `/lead neon`, `/lead gpt`, `/lead claude`, `/lead grok` or `/lead copilot` selects a fixed lead. Append `low`, `medium`, `high` or `xhigh` to control effort.
 - `/lead status` shows the selection, reason and eligible leads. `/lead off` keeps the current model. Changing to a different model in [`/models`](https://opencode.ai/docs/models/#select) also overrides Auto.
 - `/lead good` or `/lead bad` rates the last completed Auto task once. `/lead reset` clears this project's ratings for the last category.
 
@@ -48,12 +52,11 @@ The plugin chooses before a new task. It leaves active turns, queued work and pi
 
 The optional `./usage.mjs` command shows the breakdown by model with Node 22+. The report queries OpenCode stats, the Codex app server and Grok's usage command on demand. Each CLI uses its own login, which can differ from the selected OpenCode account. Unknown means no reliable figure was returned. The report never sends a model prompt or reads credential files.
 
-
 Auto checks the model catalog and login metadata. It cannot see remaining subscription balances or enforce billing caps. When OpenCode reports a 429 or 402 through its retry hook, Auto temporarily skips that provider for new tasks. It never replays a failed task on another provider. Verify your Claude CLI login and overage settings. Native model selection and search can use metered routes.
 
 ## Voice and maintenance
 
-With `--lead`, dictate into the normal OpenCode prompt and submit. No slash prefix required. The plugin reads submitted English text and never records audio.
+With `--lead`, use your system dictation shortcut in the normal OpenCode prompt and submit. No slash prefix required. The plugin reads submitted English text and never records audio.
 
 - “Switch to G. P. T., extra high.” or “Make Claude the lead.” The selection stays in this session until changed.
 - “Turn on auto routing.” Let the task choose the lead.
