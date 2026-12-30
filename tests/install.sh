@@ -32,7 +32,7 @@ bash install.sh --claude-search --lead
 for f in commands/*.md agents/neon-*.md; do
   if grep -q '^model:' "$cfg/$f"; then exit 1; fi
 done
-plugins=(plugins/lead.js plugins/neon-requests/intent.js plugins/neon-requests/tui.js)
+plugins=(core/{routing,intent}.mjs plugins/neon-requests/usage.mjs plugins/lead.js plugins/neon-requests/{roster,intent,menu,tui}.js)
 for f in agents/panel-*.md agents/source-*.md "${plugins[@]}"; do cmp "$f" "$cfg/$f"; done
 expected=(agents/*.md commands/*.md opencode.jsonc "${plugins[@]}")
 [[ $(wc -l < "$cfg/.opencode-neon-files") -eq ${#expected[@]} ]]
@@ -52,7 +52,7 @@ cmp plugins/neon-requests/intent.js "$cfg/plugins/neon-requests/intent.js"
 [[ $(cat "$cfg/plugins/neon-requests/tui.js") == 'custom TUI' && ! -e "$cfg/plugins/lead.js" ]]
 
 # A directory or file replaced by a symlink must never expose its target to removal.
-for path in plugins plugins/neon-requests plugins/neon-requests/tui.js; do
+for path in core plugins plugins/neon-requests plugins/neon-requests/tui.js; do
   export OPENCODE_CONFIG_DIR="$tmp/link-${path##*/}"
   cfg=$OPENCODE_CONFIG_DIR
   target="$tmp/outside-${path##*/}"
@@ -61,7 +61,7 @@ for path in plugins plugins/neon-requests plugins/neon-requests/tui.js; do
   ln -s "$target" "$cfg/$path"
   bash install.sh --remove
   [[ -L "$cfg/$path" ]]
-  cmp plugins/neon-requests/tui.js "$cfg/plugins/neon-requests/tui.js"
+  if [[ "$path" == core ]]; then cmp core/intent.mjs "$target/intent.mjs"; else cmp plugins/neon-requests/tui.js "$cfg/plugins/neon-requests/tui.js"; fi
   if bash install.sh --lead 2>/dev/null; then exit 1; fi
   [[ ! -e "$cfg/agents/neon-build.md" && ! -e "$cfg/.opencode-neon-files" ]]
 done

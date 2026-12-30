@@ -1,20 +1,8 @@
+import { classify, choose } from "../core/routing.mjs"
 import { readFile } from "node:fs/promises"
 import { intent } from "./neon-requests/intent.js"
+import { connected, defaults, readRoster } from "./neon-requests/roster.js"
 
-// This plugin selects a real OpenCode session model. No proxy, tokens or external routing service.
-const leads = new Map([
-  ["neon", ["google-ai-plan", "gemini-4-neon", "oauth"]],
-  ["gpt", ["openai", "gpt-6.3-astra", "oauth"]],
-  ["claude", ["claude-agent", "opus", "external"]],
-  ["grok", ["xai", "grok-4.7", "oauth"]],
-])
-const order = {
-  plan: ["neon", "gpt", "claude", "grok"],
-  code: ["gpt", "neon", "claude", "grok"],
-  review: ["gpt", "claude", "neon", "grok"],
-  design: ["claude", "neon", "gpt", "grok"],
-  research: ["grok", "neon", "gpt", "claude"],
-}
 const effort = ["low", "medium", "high", "xhigh"]
 const modeKey = id => "auto:" + id
 const feedbackKey = (session, task) => "rating:" +
@@ -37,60 +25,44 @@ function words(text) {
     .replace(/\s+/g, " ").replace(/\bg p t\b/g, "gpt").replace(/\b(?:extra|x) high\b/g, "xhigh").split(" ")
 }
 
-// Order is intentional. A database schema is a code task, even if the brief says "design".
-const rules = [
-  ["research", /\b(research|benchmark|find sources|look up|search the web|latest releases?)\b/i],
-  ["review", /\b(review|audit|regression|code quality|inspect the diff)\b/i],
-  ["code", /\b(database|schema|sql|index(?:es)?|migration|postgres(?:ql)?|backend|api endpoint)\b/i],
-  ["design", /\b(ui|ux|css|layout|interface design|landing page|visual design|typography|wireframe|copywriting|rewrite the copy)\b/i],
-  ["plan", /\b(architect(?:ure)?|plan|trade[- ]?offs?|prioritize|strategy)\b/i],
-  ["code", /\b(implement|fix|debug|refactor|test|patch|compile|function|build)\b/i],
-]
-function classify(text, previous) {
-  // Only score the user's part of an expanded command.
-  const match = /^User task for \/(arena|swarm|council|audit|research|delegate) follows\.[^\n]*\n/m.exec(text)
-  const command = match?.[1]
-  const task = (match ? text.slice(match.index + match[0].length) : text).trim()
-  if (!command && previous && /^(?:yes|no|ok(?:ay)?|continue|go ahead|do (?:it|that)|keep going|try again|why)[.!?\s]*$/i.test(task)) {
-    return { category: previous.category, follow: previous.name, variant: previous.variant }
-  }
-  const fixed = { audit: "review", research: "research", council: "plan", arena: "plan" }[command]
-  const category = fixed || rules.find(([, pattern]) => pattern.test(task))?.[0] || (command === "swarm" ? "code" : "plan")
-  const hard = command === "audit" || command === "swarm" || task.length > 900 ||
-    /\b(complex|multi[- ]file|production|critical|concurrency|distributed)\b/i.test(task)
-  return { category, variant: hard ? "xhigh" : "medium" }
+// Old sessions stored just the names. New ones pin each provider and model as well.
+function inPool(name, route, pool) {
+  if (!pool) return true
+  const saved = Array.isArray(pool) ? pool.includes(name) && defaults[name] : pool[name]
+  return saved?.providerID === route.providerID && saved.id === route.id
 }
 
-// An OAuth or external sign-in is observable. Account balances and overage settings are not.
-async function eligible(ctx, variant, automatic, pool = [...leads.keys()]) {
-  const { data } = await ctx.model.list()
+async function eligible(ctx, variant, automatic, pool, explicit = false) {
+  const routes = Object.entries(readRoster()).filter(([name, route]) =>
+    (!automatic || route.auto) && inPool(name, route, pool))
+  const providers = [...new Set(routes.map(([, entry]) => entry.providerID))]
+  const integrations = await Promise.all(providers.map(async integrationID => {
+    const info = (await ctx.integration.get({ integrationID }).catch(() => null))?.data
+    if (info) return { ...info, id: integrationID }
+  }))
+  const models = connected((await ctx.model.list()).data, integrations)
   const choices = new Map()
-  for (const [name, [providerID, id, method]] of leads) {
-    if (!pool.includes(name)) continue
-    const entry = data.find(m => m.enabled && m.providerID === providerID && m.id === id)
-    if (!entry?.variants?.some(v => v.id === variant)) continue
-    if (entry.settings?.apiKey || entry.settings?.authToken || entry.headers?.Authorization || entry.headers?.authorization) continue
-    if (automatic && (await ctx.storage.get("until:" + providerID)) > Date.now()) continue
-    const info = (await ctx.integration.get({ integrationID: providerID }).catch(() => null))?.data
-    const auth = info?.connections?.[0]
-    if (info?.experimental?.status || auth?.status?.status === "needs_auth") continue
-    if (auth?.type === "credential" && auth.method === method) choices.set(name, { providerID, id, variant })
+  for (const [name, { providerID, id }] of routes) {
+    const model = models.find(m => m.providerID === providerID && m.id === id)
+    if (!model || automatic && (await ctx.storage.get("until:" + providerID)) > Date.now()) continue
+    const supported = model.variants?.some(v => v.id === variant)
+    if (explicit && !supported) continue
+    choices.set(name, { providerID, id, ...(supported && { variant }) })
   }
   return choices
 }
 
 async function decide(ctx, session, state, text) {
-  const { category, follow, variant } = classify(text, state.last)
-  const choices = await eligible(ctx, state.effort || variant, true, state.pool)
+  // Only score the user's part of an expanded command.
+  const match = /^User task for \/(arena|swarm|council|audit|research|delegate) follows\.[^\n]*\n/m.exec(text)
+  const command = match?.[1]
+  const task = (match ? text.slice(match.index + match[0].length) : text).trim()
+  const { category, follow, variant } = classify(task, state.last, command)
+  const choices = await eligible(ctx, state.effort || variant, true, state.pool, !!state.effort)
   const ratings = await ctx.storage.get(feedbackKey(session, category)) ?? {}
-  const score = name => 2 * (ratings[name] ?? 0) - order[category].indexOf(name)
-  const candidates = order[category].filter(n => choices.has(n)).sort((a, b) => score(b) - score(a))
-  const name = choices.has(follow) ? follow : candidates[0]
-  if (!name) throw new Error("No eligible Auto lead. Check /models and /lead status.")
-  let reason = "task"
-  if (!choices.has(order[category][0])) reason = "availability"
-  if (name !== order[category].find(n => choices.has(n))) reason = "feedback"
-  if (name === follow) reason = "follow-up"
+  const result = choose({ category, follow }, choices.keys(), ratings)
+  if (!result) throw new Error("No eligible Auto lead. Check /leads and /lead status.")
+  const { name, reason } = result
   return { name, category, reason, variant: choices.get(name).variant, model: choices.get(name) }
 }
 
@@ -108,11 +80,11 @@ async function command(ctx, { sessionID, prompt }) {
   if (!value && (name === "status" || !name)) {
     const last = state?.last
     const active = state && same(state.model, session.model)
-    const detail = last ? [last.category, last.name, last.variant, last.reason].join(" · ") : "ready"
+    const detail = last ? [last.category, last.name, last.variant || "default", last.reason].join(" · ") : "ready"
     const status = active ? "Auto · " + detail : "Manual"
-    const available = active ? await eligible(ctx, state.effort || "medium", true, state.pool) : null
+    const available = active ? await eligible(ctx, state.effort || "medium", true, state.pool, !!state.effort) : null
     const pool = available ? " · eligible " + ([...available.keys()].join(", ") || "none") : ""
-    return void await notice(ctx, sessionID, status + " · current " + (session.model?.id ?? "default") + pool)
+    return void await notice(ctx, sessionID, status + " · current " + (session.model ? session.model.providerID + "/" + session.model.id : "default") + pool)
   }
   if (!value && name === "off") {
     await ctx.storage.remove(key)
@@ -136,16 +108,16 @@ async function command(ctx, { sessionID, prompt }) {
     }
     return void await notice(ctx, sessionID, [last.category, last.name, name, "saved locally"].join(" · "))
   }
-  if ((!leads.has(name) && name !== "auto") || (value && !effort.includes(value))) {
-    throw new Error("Use /lead auto|neon|gpt|claude|grok [low|medium|high|xhigh] or /lead status.")
+  if ((!Object.hasOwn(readRoster(), name) && name !== "auto") || (value && !effort.includes(value))) {
+    throw new Error("Open /leads for leads. Use /lead <name> [low|medium|high|xhigh] or /lead status.")
   }
   const auto = name === "auto"
-  const choices = await eligible(ctx, value || "medium", auto)
+  const choices = await eligible(ctx, value || "medium", auto, undefined, !!value)
   const model = auto ? choices.values().next().value : choices.get(name)
-  if (!model) throw new Error("No matching connected lead. Check /models.")
+  if (!model) throw new Error("No matching connected lead. Check /leads, sign-in and effort level.")
   await ctx.session.switchModel({ sessionID, model })
   if (!auto) return ctx.storage.remove(key)
-  await ctx.storage.set(key, { model, pool: [...choices.keys()], effort: value || null, revision: Date.now() })
+  await ctx.storage.set(key, { model, pool: Object.fromEntries(choices), effort: value || null, revision: Date.now() })
   await notice(ctx, sessionID, "Auto on · leads can see history · " + [...choices.keys()].join(", ") + " · /lead off to stop")
 }
 
@@ -165,7 +137,7 @@ export default {
   id: "opencode-neon.lead",
   async setup(ctx) {
     await ctx.command.transform(editor => editor.add({
-      name: "lead", description: "Auto or manual · auto, neon, gpt, claude, grok, status, good, bad, reset, off",
+      name: "lead", description: "Auto or manual · auto, <name>, status, good, bad, reset, off",
       execute: input => command(ctx, input),
     }))
     await ctx.session.hook("prompt", async ({ sessionID, prompt, delivery }) => {

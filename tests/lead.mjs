@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { readFile } from "node:fs/promises"
+import { cp, mkdtemp, readFile, rm, stat } from "node:fs/promises"
+import { pathToFileURL } from "node:url"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import plugin from "../plugins/lead.js"
 import { intent } from "../plugins/neon-requests/intent.js"
 import tui from "../plugins/neon-requests/tui.js"
@@ -10,7 +13,7 @@ const routes = [
   ["claude-agent", "opus"], ["xai", "grok-4.7"],
 ]
 
-async function setup() {
+async function setup(adapter = plugin) {
   const models = routes.map(([providerID, id]) => ({ providerID, id, enabled: true,
     variants: ["low", "medium", "high", "xhigh"].map(id => ({ id })) }))
   const values = new Map(), hooks = {}, notices = []
@@ -38,7 +41,7 @@ async function setup() {
       synthetic: async item => { assert.equal(item.resume, false); notices.push(item.description) },
     },
   }
-  await plugin.setup(ctx)
+  await adapter.setup(ctx)
   assert.equal(command.name, "lead")
   const lead = text => command.execute({ sessionID: session.id, prompt: { text } })
   const prompt = async (text, delivery = "steer") => {
@@ -278,4 +281,57 @@ test("other clients, task routing, unavailable leads and idle guards", async () 
   await submit("Turn on auto routing and run a swarm to fix the schema.")
   assert.equal(session.model.providerID, "openai")
   assert.equal(session.agent, "neon-build")
+})
+
+test("Copilot can lead by request without entering the default Auto pool", async () => {
+  const { models, accounts, lead, prompt, values, session } = await setup()
+  models.push({ ...models[1], providerID: "github-copilot", id: "gpt-5.3-codex" })
+  accounts.push({ type: "credential", method: "oauth" })
+  await lead("auto")
+  assert.equal(Object.hasOwn(values.get("auto:s").pool, "copilot"), false)
+  assert.equal(await prompt("Make Copilot the lead."), "github-copilot")
+  assert.equal(session.model.id, "gpt-5.3-codex")
+  assert.equal(values.has("auto:s"), false)
+  models.at(-1).headers = { AUTHORIZATION: "key" }
+  await assert.rejects(lead("copilot"))
+})
+
+test("alias changes, removals and explicit Auto opt-in in an isolated install", async t => {
+  const temp = await mkdtemp(join(tmpdir(), "lead-test-"))
+  t.after(() => rm(temp, { recursive: true, force: true }))
+  const base = pathToFileURL(temp + "/")
+  for (const dir of ["core", "plugins"]) {
+    await cp(new URL("../" + dir, import.meta.url), new URL(dir, base), { recursive: true })
+  }
+  const { readRoster, saveRoster } = await import(new URL("plugins/neon-requests/roster.js", base))
+  const { default: adapter } = await import(new URL("plugins/lead.js", base))
+  const { lead, prompt, session, models, accounts, values } = await setup(adapter)
+  const orig = readRoster()
+  const alpha = { providerID: "extra", id: "v1", auto: false }
+  const manual = { ...orig, alpha }
+  saveRoster(manual, orig)
+  assert.equal((await stat(new URL("opencode-leads.json", base))).mode & 0o777, 0o600)
+  assert.throws(() => saveRoster(orig, orig), /changed/)
+  assert.throws(() => saveRoster({ auto: alpha }, manual), /unique/)
+  assert.throws(() => saveRoster({ alpha: { ...alpha, apiKey: "key" } }, manual), /Invalid/)
+  models.push({ ...alpha, enabled: true, variants: [] })
+  accounts.push({ type: "credential", method: "oauth" })
+  assert.equal(await prompt("Switch to Alpha."), "extra")
+  assert.equal(session.model.variant, undefined)
+  await assert.rejects(lead("alpha high"))
+  await lead("auto")
+  assert.equal(values.get("auto:s").pool.alpha, undefined)
+  const enabled = { alpha: { ...alpha, auto: true } }
+  saveRoster(enabled, manual)
+  await assert.rejects(prompt("Fix this"), /No eligible/)
+  await lead("auto")
+  assert.equal(await prompt("Fix this"), "extra")
+  const changed = { alpha: { ...orig.claude } }
+  saveRoster(changed, enabled)
+  await assert.rejects(prompt("Fix it"), /No eligible/)
+  await lead("alpha")
+  assert.equal(session.model.providerID, "claude-agent")
+  saveRoster(orig, changed)
+  await assert.rejects(lead("alpha"))
+  assert.equal(accounts[2].method, "external")
 })

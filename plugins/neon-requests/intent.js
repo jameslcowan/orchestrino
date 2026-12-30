@@ -1,75 +1,15 @@
-// Only inspect the beginning of a request. Keep original task text, including quotes and paths.
-const opening = /^(?:(?:ok(?:ay)?|hey|alright|all right|so|please|let['’]s|let us|(?:can|could|would|will) (?:you|we)|i(?:['’]d like| want| need)(?: (?:you|us))? to|go ahead and|just)[,.! ]+)+/i
-const names = /^(claude|opus|grok|neon|gemini|(?:chat[ -]?)?(?:gpt|g[. ]+p[. ]+t)|codex|auto(?:matic)?)\b/i
-const aliases = { opus: "claude", gemini: "neon", chatgpt: "gpt", codex: "gpt", automatic: "auto" }
-const change = /^(?:(?:switch|change|set|swap)(?: (?:the |my |our )?(?:leads?(?: agent)?|orchestrator|model))? (?:over )?to|lead with) +/i
-const assign = /^(?:make|let|have|use|put|go with|i want|i['’]d like) +/i
-const role = /^(?:to )?(?:(?:be|as|take over as|take) )?(?:(?:my|our|the) )?(?:new )?(?:lead(?: agent)?|orchestrator|in charge)\b/i
-const effort = /^[, ]*(?:(?:at|on|with) )?(extra[ -]high|x[ -]?high|high|medium|low)\b(?: effort)?/i
-const finish = /^(?:(?:please|instead|from now on|for (?:now|this (?:chat|session)))[\s.,!?…]*)?$/i
-const ended = rest => finish.test(rest.replace(/^[\s.,!?…]+/, ""))
+import { intent as parse, opening } from "../../core/intent.mjs"
+import { readRoster } from "./roster.js"
 
-function selection(text) {
-  const auto = /^(?:turn on|enable) auto routing\b/i.exec(text)
-  if (auto) return { lead: "auto", rest: text.slice(auto[0].length).trim() }
-  const direct = change.exec(text)
-  const prefix = direct || assign.exec(text)
-  if (!prefix) return
-  const input = text.slice(prefix[0].length)
-  const name = names.exec(input)
-  if (!name) return
-  const key = name[0].toLowerCase().replace(/[. -]/g, "")
-  let lead = aliases[key] ?? key
-  let rest = input.slice(name[0].length).trimStart()
-  if (name[0].includes(".")) rest = rest.replace(/^\. */, "")
-  // "Have Claude run a swarm" is explicit. "Use Claude for code" is ambiguous.
-  const run = rest.replace(/^to +/i, "")
-  if (!direct && !role.test(rest)) {
-    if (/^(?:run|start|launch|spin up) (?:an? |the )?(?:arena|swarm)\b/i.test(run)) return { lead, rest: run }
-    return
-  }
-  rest = rest.replace(role, "")
-  const level = effort.exec(rest)
-  if (level) {
-    lead += " " + level[1].toLowerCase().replace("extra", "x").replace(/[ -]/g, "")
-    rest = rest.slice(level[0].length)
-  }
-  return { lead, rest: rest.trim() }
-}
+export const intent = text => parse(text, alias => Object.hasOwn(readRoster(), alias))
 
-const launch = /^(?:(?:run|start|launch|do|use|kick off|spin up|try|i want|i['’]d like)(?: (?:this|that|it) (?:in|through|with))?|(?:send|put|take) (?:this|that|it) through) +/i
-function workflow(text, afterLead = false) {
-  const action = launch.exec(text)
-  const input = action ? text.slice(action[0].length) : text
-  const match = /^(?:(an?|the|this) )?(swarm|arena)\b/i.exec(input)
-  if (!match || (!action && !afterLead && match[1])) return
-  const name = match[2].toLowerCase()
-  let rest = input.slice(match[0].length)
-  const result = { workflow: name, task: "" }
-  if (!afterLead && /^ (?:with|led by) /i.test(rest)) {
-    const leader = selection(rest.replace(/^ with /i, "use ").replace(/^ led by /i, "lead with "))
-    if (leader) {
-      result.lead = leader.lead
-      rest = leader.rest
-    }
-  }
-  if (!action && !afterLead && /^\s*\?/.test(rest)) return
-  if (ended(rest)) return result
-  if (/^\s*(?:or|and|of|if|unless|instead|command|mode|is|means)\b/i.test(rest)) return
-  if (!action && !afterLead && !/^(?:[,:]| (?:on|to|for|this|that|it)\b)/i.test(rest)) return
-  const task = rest.replace(/^(?:\s*[:,.]\s+|\s*[:，]\s*|\s+[-–—] )?\s*(?:(?:on|to|for|about)\s+)?/i, "").trim()
-  if (task) return { ...result, task }
-}
-
-export function intent(input) {
-  const text = input.trim().replace(opening, "")
-  const choice = selection(text)
-  if (!choice) return workflow(text)
-  const { lead, rest } = choice
-  if (ended(rest) || /^(?:on|for) this(?: one)?[.!? ]*$/i.test(rest)) return { lead }
-  const next = rest.replace(/^(?:[,:]|\.(?=\s))?\s*(?:(?:and(?: then)?|then|to)\s+)?/i, "")
-    .replace(/^(?:have (?:it|them)|please) +/i, "")
-  const action = workflow(next.replace(/^for +/i, ""), true)
-  if (action) return { lead, ...action }
-  if (next && next !== rest && !/^(?:if|or|unless|instead|but|only if)\b/i.test(next)) return { lead, task: next }
+// Client-only shortcuts. Leave messages inside tasks and discussions untouched.
+export function view(input) {
+  const text = input.trim().replace(opening, "").replace(/[.?!]+$/, "")
+  const topic = /^(?:show(?: me)?|open|view|check) (?:my |the )?(.+)$/i.exec(text)?.[1]?.toLowerCase()
+  if (topic === "lineup" || topic === "leads") return "neon.lineup"
+  if (topic === "usage" || topic === "stats" || topic === "usage stats") return "stats.open"
+  if (["resets", "reset times", "limits", "usage limits", "quotas"].includes(topic)) return "neon.limits"
+  if (topic === "opencode limits") return "usage.show"
+  if (topic === "providers" || topic === "connections") return "provider.connect"
 }

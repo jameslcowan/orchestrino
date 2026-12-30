@@ -1,26 +1,23 @@
-# OpenCode Neon
+# ConductorKit
 
-One lead coordinates GPT, Claude and Grok. Only the lead edits files.
+One lead, several AI agents, one writer. Choose the lead or let the task decide.
 
-| Command | Result |
-|---|---|
-| `/lead auto` | Choose a lead for each task |
-| `/arena` | Compare three independent proposals |
-| `/swarm` | Plan together, implement, verify |
-| `/council` | Three perspectives and a rebuttal |
-| `/audit` | Bugs, privacy risks and missing tests |
-| `/research` | Two researchers and a fact check |
-| `/delegate` | One specialist |
-
-Connect Google AI Ultra, ChatGPT, Claude Agent and xAI in [OpenCode](https://opencode.ai/docs/providers/). Tested on 2.6.7.
+**First supported host** · OpenCode 2.6.7
 
 ```sh
 bash install.sh --lead
 opencode reload
 ```
 
-Say or type “Turn on auto routing”, “Have Claude lead a swarm to fix login” or “Run an arena to compare both designs”. Submit as a normal message.
+| Say or type | Shortcut |
+|---|---|
+| Show my leads | `/leads` |
+| Switch to Copilot | `/lead copilot` |
+| Turn on auto routing | `/lead auto` |
+| Run an arena to compare two designs | `/arena` |
+| Have Claude lead a swarm to fix login | `/swarm` with Claude selected |
+| Show my resets | `/limits` |
 
-**Privacy** · Switching leads can send session history to another provider. [Google’s Ultra pilot](https://opencode.ai/docs/providers/#google) permits human review.
+Connect accounts with `/connect`. The default panel uses GPT, Claude and Grok. Switching providers can share session history and consume plan credits.
 
-[Routing, dictation and uninstall](ROUTING.md)
+[Setup and workflows](ROUTING.md) · [Portable routing core](core/README.md)

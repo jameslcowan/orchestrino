@@ -2,12 +2,20 @@
 
 Run `bash install.sh --lead` from the checkout, then `opencode reload`. Add `--claude-search` to use [Claude for global web search](https://opencode.ai/docs/websearch/#claude-agent). Omit `--lead` for the six fixed-Neon Markdown workflows. Remove a previous install before changing modes.
 
+## Accounts and leads
+
+Use [`/connect`](https://opencode.ai/docs/cli/providers/#accounts) to add an account, activate another login or disconnect one. Use `/models` for OpenCode's full catalog. The router only offers enabled models on OAuth or external sign-ins without a detected API key override. Check your provider's billing settings before using a new model.
+
+In the terminal, say “Show my leads” or run `/leads`. Select **Add a lead**, choose a model and give it a short name. Say “Switch to” followed by that name. Choose a saved lead to change its model, remove its alias or include it in Auto. Removing an alias leaves its login and the currently selected model alone. The menu saves provider IDs, model IDs and Auto preferences in `opencode-leads.json` in the OpenCode configuration directory.
+
+New and changed leads start in manual mode. GitHub Copilot defaults to GPT-5.3 Codex and requires an explicit choice. [Copilot can consume credits](https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing). Added leads participate as fallbacks when included in Auto. Run “Turn on auto routing” again to admit a new or changed model in the current conversation.
+
 ## Choosing a lead
 
 Start a fresh session before switching providers if the history is sensitive. The lead receives conversation context. Workers receive task briefs and may inspect project files.
 
-- `/lead auto` enables local routing in this conversation. It starts with Neon when available. The connected leads at activation form the candidate pool. Run it again after connecting a provider.
-- `/lead neon`, `/lead gpt`, `/lead claude` or `/lead grok` selects a fixed lead. Append `low`, `medium`, `high` or `xhigh` to control effort.
+- `/lead auto` enables local routing in this conversation. It starts with Neon when available. The eligible leads at activation form the candidate pool.
+- `/lead neon`, `/lead gpt`, `/lead claude` `/lead grok` or `/lead copilot` selects a fixed lead. Append `low`, `medium`, `high` or `xhigh` to control effort.
 - `/lead status` shows the selection, reason and eligible leads. `/lead off` keeps the current model. Changing to a different model in [`/models`](https://opencode.ai/docs/models/#select) also overrides Auto.
 - `/lead good` or `/lead bad` rates the last completed Auto task once. `/lead reset` clears this project's ratings for the last category.
 
@@ -21,11 +29,25 @@ Start a fresh session before switching providers if the history is sensitive. Th
 | UI, UX and copy | Claude Opus |
 | Public research | Grok 4.7 |
 
-These are editable [routing rules](plugins/lead.js). An explicit rating shifts the score by two ranking positions, capped at three votes in either direction. Brief follow-ups stick with the previous eligible lead. Auto uses medium effort by default and extra-high for audits, swarms and complex briefs.
+These are editable [routing rules](core/routing.mjs). An explicit rating shifts the score by two ranking positions, capped at three votes in either direction. Brief follow-ups stick with the previous eligible lead. Auto uses medium effort by default and extra-high for audits, swarms and complex briefs.
 
 The plugin chooses before a new task. It leaves active turns, queued work and pinned workers alone. A worker may share the lead’s provider. Local state includes session choices, per-project ratings and cooldown times. OpenCode retains its own conversation history.
 
-## Limits
+## Workflows
+
+`/arena` compares three proposals. `/swarm` splits the task and has one lead integrate it. `/council` runs a debate, `/audit` reviews the work, `/research` checks sources and `/delegate` calls one specialist. The [workers](agents) have fixed models. Changing leads leaves the panel unchanged. Use `/delegate copilot` to request Copilot as a worker.
+
+## Usage and limits
+
+| In the terminal | What opens |
+|---|---|
+| “Show my providers” | `/connect` account management |
+| “Show my usage” | `/stats` OpenCode activity |
+| “Show my resets” | `/limits` seven-day activity and available native CLI limits |
+| “Show my OpenCode limits” | `/usage` OpenCode Go and Console budgets |
+
+The optional `./usage.mjs` command shows the breakdown by model with Node 22+. The report queries OpenCode stats, the Codex app server and Grok's usage command on demand. Each CLI uses its own login, which can differ from the selected OpenCode account. Unknown means no reliable figure was returned. The report never sends a model prompt or reads credential files.
+
 
 Auto checks the model catalog and login metadata. It cannot see remaining subscription balances or enforce billing caps. When OpenCode reports a 429 or 402 through its retry hook, Auto temporarily skips that provider for new tasks. It never replays a failed task on another provider. Verify your Claude CLI login and overage settings. Native model selection and search can use metered routes.
 
@@ -38,6 +60,6 @@ With `--lead`, dictate into the normal OpenCode prompt and submit. No slash pref
 - “Run an arena to compare the two layouts.” Keep the current lead or Auto.
 - “Have Claude lead a swarm to fix login.” Switch and run the task once.
 
-Start with the request and name the lead you want. The [local rules](plugins/neon-requests/intent.js) recognize common phrasing. Questions like “What does swarm do?” pass through. Use an idle main session. A simple switch submitted with Enter in the terminal runs locally. Other clients may generate a brief acknowledgment.
+Start with the request and name the lead you want. The [local rules](core/intent.mjs) recognize common phrasing. Questions like “What does swarm do?” pass through. Use an idle main session. A simple switch submitted with Enter in the terminal runs locally. Other clients may generate a brief acknowledgment.
 
-Run `bash tests/install.sh` and `node --experimental-default-type=module --test tests/lead.mjs` to test without model calls. Uninstall with `bash install.sh --remove`, then reload. This preserves edited files and leaves OpenCode’s stored session data in place.
+Run `bash tests/install.sh` and `node --experimental-default-type=module --test tests/*.mjs` to test without model calls. Uninstall with `bash install.sh --remove`, then reload. This preserves edited files, lead preferences and OpenCode session data.

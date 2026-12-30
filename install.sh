@@ -8,7 +8,7 @@ case "$dest" in /*) ;; *) echo 'Use an absolute config directory.' >&2; exit 1 ;
 cd "$root"
 receipt="$dest/.opencode-neon-files"
 # Install the shared parser before either watched entry point imports it.
-plugins=(plugins/neon-requests/intent.js plugins/neon-requests/tui.js plugins/lead.js)
+plugins=(core/{routing,intent}.mjs plugins/neon-requests/usage.mjs plugins/neon-requests/{roster,intent,menu,tui}.js plugins/lead.js)
 
 digest() {
   if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
@@ -73,7 +73,7 @@ fi
 # Stage the exact contents before checking for conflicts. Workers always keep their models.
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
-mkdir -p "$stage/agents" "$stage/commands" "$stage/plugins/neon-requests"
+mkdir -p "$stage/core" "$stage/agents" "$stage/commands" "$stage/plugins/neon-requests"
 for file in "${files[@]}"; do
   if "$lead" && [[ "$file" == commands/* || "$file" == agents/neon-* ]]; then
     sed '/^model: /d' "$file" > "$stage/$file"
@@ -86,7 +86,7 @@ for file in "${files[@]}"; do
   fi
 done
 mkdir -p "$dest/commands" "$dest/agents"
-if "$lead"; then mkdir -p "$dest/plugins/neon-requests"; fi
+if "$lead"; then mkdir -p "$dest/core" "$dest/plugins/neon-requests"; fi
 touch "$receipt"
 for file in "${files[@]}"; do
   [[ ! -e "$dest/$file" ]] || continue
