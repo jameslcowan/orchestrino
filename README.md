@@ -19,7 +19,7 @@ bash install.sh --lead
 opencode reload
 ```
 
-Start a session with `/lead auto`. Check `/lead status`, rate with `/lead good` or `/lead bad`, or take over with `/lead claude high`.
+Say or type “Turn on auto routing”, “Have Claude lead a swarm to fix login” or “Run an arena to compare both designs”. Submit as a normal message.
 
 **Privacy** · Switching leads can send session history to another provider. [Google’s Ultra pilot](https://opencode.ai/docs/providers/#google) permits human review.
 

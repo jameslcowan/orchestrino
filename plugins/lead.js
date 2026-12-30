@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises"
+import { intent } from "./neon-requests/intent.js"
+
 // This plugin selects a real OpenCode session model. No proxy, tokens or external routing service.
 const leads = new Map([
   ["neon", ["google-ai-plan", "gemini-4-neon", "oauth"]],
@@ -146,6 +149,18 @@ async function command(ctx, { sessionID, prompt }) {
   await notice(ctx, sessionID, "Auto on · leads can see history · " + [...choices.keys()].join(", ") + " · /lead off to stop")
 }
 
+// Expand the same installed instructions as the slash commands, in this turn.
+// Calling session.command here would submit a second prompt.
+async function workflow(name, task) {
+  const agent = name === "swarm" ? "neon-build" : "neon-panel"
+  const markdown = await readFile(new URL("../commands/" + name + ".md", import.meta.url), "utf8")
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(markdown)
+  if (!match || !match[1].split(/\r?\n/).includes("agent: " + agent) || !match[2].includes("$ARGUMENTS")) {
+    throw new Error("Check the installed /" + name + " template.")
+  }
+  return { agent, text: match[2].trim().replace("$ARGUMENTS", () => task) }
+}
+
 export default {
   id: "opencode-neon.lead",
   async setup(ctx) {
@@ -155,10 +170,28 @@ export default {
     }))
     await ctx.session.hook("prompt", async ({ sessionID, prompt, delivery }) => {
       const key = modeKey(sessionID)
-      const state = await ctx.storage.get(key)
+      if (delivery === "queue") return
+      const request = intent(prompt.text || "")
+      let state = await ctx.storage.get(key)
+      if (!state && !request) return
+      let session = await ctx.session.get({ sessionID })
+      if (session.parentID || await running(ctx, session)) return
+      if (request) {
+        const action = request.workflow && await workflow(request.workflow, request.task)
+        if (request.lead) {
+          await command(ctx, { sessionID, prompt: { text: request.lead } })
+          if (request.task === undefined) {
+            // Clients without the terminal shortcut still submit one normal turn.
+            prompt.text = "The lead setting is now " + request.lead + ". Acknowledge briefly without tools."
+            return
+          }
+          session = await ctx.session.get({ sessionID })
+          state = await ctx.storage.get(key)
+        }
+        if (action && session.agent !== action.agent) await ctx.session.switchAgent({ sessionID, agent: action.agent })
+        prompt.text = action ? action.text : request.task
+      }
       if (!state) return
-      const session = await ctx.session.get({ sessionID })
-      if (session.parentID || delivery === "queue" || await running(ctx, session)) return
       // A new explicit /models selection takes precedence over Auto.
       if (!same(session.model, state.model)) return ctx.storage.remove(key)
       const last = await decide(ctx, session, state, prompt.text || "")

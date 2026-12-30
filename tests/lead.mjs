@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { readFile } from "node:fs/promises"
 import plugin from "../plugins/lead.js"
+import { intent } from "../plugins/neon-requests/intent.js"
+import tui from "../plugins/neon-requests/tui.js"
 
 const routes = [
   ["google-ai-plan", "gemini-4-neon"], ["openai", "gpt-6.3-astra"],
@@ -30,6 +32,7 @@ async function setup() {
     session: {
       get: async () => structuredClone(session),
       list: async () => ({ data: children }),
+      switchAgent: async ({ agent, sessionID }) => { assert.equal(sessionID, session.id); session.agent = agent },
       switchModel: async ({ model, sessionID }) => { assert.equal(sessionID, session.id); session.model = model },
       hook: (name, f) => { hooks[name] = f },
       synthetic: async item => { assert.equal(item.resume, false); notices.push(item.description) },
@@ -152,4 +155,127 @@ test("no routing inside child, busy, queued or manually overridden sessions", as
   session.model = { providerID: "xai", id: "grok-4.7", variant: "high" }
   assert.equal(await prompt("SQL"), "xai")
   assert.equal(await prompt("CSS"), "xai")
+})
+
+test("recognize submitted speech with filler, aliases, punctuation and effort", () => {
+  for (const [phrase, lead] of [
+    ["Okay, could you please switch the lead to Claude?", "claude"],
+    ["Switch to G. P. T., extra high.", "gpt xhigh"],
+    ["Make G.P.T. our lead.", "gpt"],
+    ["Would you put ChatGPT in charge?", "gpt"],
+    ["I’d like Codex to take the lead.", "gpt"],
+    ["Let’s have Gemini take over as the lead.", "neon"],
+    ["Let Grok lead from now on.", "grok"],
+    ["Use Opus as my orchestrator, high effort.", "claude high"],
+    ["Turn on auto routing.", "auto"],
+    ["Can you have Claude take the lead on this?", "claude"],
+    ["Please switch to auto.", "auto"],
+  ]) assert.deepEqual(intent(phrase), { lead }, phrase)
+})
+
+test("swarm and arena can use the current lead or an explicit one in either order", () => {
+  for (const [phrase, workflow, task, lead] of [
+    ["Run a swarm to fix ./Login.js.", "swarm", "fix ./Login.js."],
+    ["Let's put this through an arena.", "arena", ""],
+    ["Spin up a swarm on this.", "swarm", "this."],
+    ["Arena: Compare A & B", "arena", "Compare A & B"],
+    ["Have Grok lead an arena on this.", "arena", "this.", "grok"],
+    ["Use Neon as the lead for a swarm to fix this.", "swarm", "fix this.", "neon"],
+    ["Have Claude run a swarm to fix auth.", "swarm", "fix auth.", "claude"],
+    ["Can we run an arena with Claude as the lead to choose a database?", "arena", "choose a database?", "claude"],
+    ["Start a swarm led by GPT to check UX.", "swarm", "check UX.", "gpt"],
+    ["Make Claude the lead and then run a swarm to fix this.", "swarm", "fix this.", "claude"],
+  ]) assert.deepEqual(intent(phrase), { workflow, task, ...(lead && { lead }) }, phrase)
+})
+
+test("leave questions, instructions as data, negations and ambiguous choices alone", () => {
+  for (const text of [
+    "What does swarm do?", "How do I switch to Claude?", "Do we need an arena?",
+    "Could you explain how to run a swarm?", "I don't want to switch to Grok.",
+    "Don't use Claude as lead.", "If we switch to GPT, what happens?", "Can I run a swarm?",
+    "Please document 'Run a swarm to fix this'.", "Switch to GPT if that works.",
+    "Run a swarm or an arena?", "An arena is useful.", "Swarm intelligence", "Use Claude for the example.",
+    "Switch to GPT-99.", "Switch to Claude.md", "Swarm?", "Switch to Unknown.", "/swarm fix it", "‘Make Neon the lead.’",
+    "```\nSwitch to Claude.\n```", "Explain this:\nRun a swarm.", "I want a different lead.",
+  ]) assert.equal(intent(text), undefined, text)
+})
+
+test("terminal transforms only standalone switches and passes Enter to normal submission", () => {
+  let render, run
+  const input = { focused: true, extmarks: { getAll: () => [] }, setText(text) { this.plainText = text } }
+  const props = { mode: "normal" }
+  const ctx = {
+    renderer: { currentFocusedEditor: input },
+    ui: { slot: claim => { render = claim.render } },
+    keymap: { layer: factory => { run = factory().commands[0].run }, commands: () => [{ id: "prompt.submit" }] },
+  }
+  tui.setup(ctx)
+  render(props)
+  const enter = text => {
+    input.plainText = text
+    assert.equal(run(), false)
+    return input.plainText
+  }
+  const phrase = "Switch to G. P. T., extra high."
+  assert.equal(enter(phrase), "/lead gpt xhigh")
+  for (const text of ["Have Claude lead a swarm to fix it.", "Run an arena.", "Hi!", "/lead auto"]) {
+    assert.equal(enter(text), text)
+  }
+  props.mode = "shell"
+  assert.equal(enter(phrase), phrase)
+  props.mode = "normal"
+  ctx.keymap.commands = () => []
+  assert.equal(enter(phrase), phrase)
+  ctx.keymap.commands = () => [{ id: "prompt.submit" }]
+  input.extmarks.getAll = () => [{}]
+  assert.equal(enter(phrase), phrase)
+})
+
+test("one turn reuses the workflow, preserves task bytes and attachments, and overrides Auto", async () => {
+  const { session, hooks, values, lead } = await setup()
+  await lead("auto")
+  const task = "fix ./A.ts and preserve ’, $&, $ARGUMENTS.\nSwitch to GPT."
+  const files = [{ name: "A.ts" }]
+  const prompt = { text: "Have Claude lead a swarm to " + task, files }
+  await hooks.prompt({ sessionID: "s", prompt })
+  assert.equal(session.model.providerID, "claude-agent")
+  assert.equal(session.agent, "neon-build")
+  assert.equal(values.has("auto:s"), false)
+  const md = await readFile(new URL("../commands/swarm.md", import.meta.url), "utf8")
+  assert.equal(prompt.text, md.split("---\n").at(-1).trim().replace("$ARGUMENTS", () => task))
+  assert.equal(prompt.files, files)
+  const arena = { text: "Can we run an arena on the API design?" }
+  await hooks.prompt({ sessionID: "s", prompt: arena })
+  assert.equal(session.agent, "neon-panel")
+  assert.equal(session.model.providerID, "claude-agent")
+  assert.match(arena.text, /User task for \/arena follows\..*\nthe API design\?$/)
+})
+
+test("other clients, task routing, unavailable leads and idle guards", async () => {
+  const { session, hooks, models, children } = await setup()
+  const submit = async (text, delivery) => {
+    const prompt = { text }
+    await hooks.prompt({ sessionID: "s", prompt, delivery })
+    return prompt.text
+  }
+  const request = "Have Claude lead a swarm to fix it."
+  session.parentID = "s2"
+  assert.equal(await submit(request), request)
+  delete session.parentID
+  assert.equal(await submit(request, "queue"), request)
+  children.push({ time: { busy: 2 } })
+  assert.equal(await submit(request), request)
+  children.pop()
+  assert.equal(session.model, undefined)
+  assert.equal(session.agent, undefined)
+  await submit("Switch to Claude.")
+  assert.equal(session.model.providerID, "claude-agent")
+  assert.equal(await submit("Switch to Neon and check the database."), "check the database.")
+  assert.equal(session.model.providerID, "google-ai-plan")
+  models[2].enabled = false
+  await assert.rejects(submit(request), /No matching connected lead/)
+  assert.equal(session.agent, undefined)
+  await submit("Turn on auto routing and run a swarm to fix the schema.")
+  assert.equal(session.model.providerID, "openai")
+  assert.equal(session.agent, "neon-build")
 })

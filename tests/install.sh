@@ -7,7 +7,7 @@ export OPENCODE_CONFIG_DIR="$tmp/test config"
 cfg=$OPENCODE_CONFIG_DIR
 
 bash install.sh
-[[ ! -e "$cfg/opencode.jsonc" ]]
+[[ ! -e "$cfg/opencode.jsonc" && ! -e "$cfg/plugins" ]]
 for f in agents/*.md commands/*.md; do cmp "$f" "$cfg/$f"; done
 bash install.sh --claude-search
 bash install.sh --claude-search
@@ -32,8 +32,37 @@ bash install.sh --claude-search --lead
 for f in commands/*.md agents/neon-*.md; do
   if grep -q '^model:' "$cfg/$f"; then exit 1; fi
 done
-for f in agents/panel-*.md agents/source-*.md plugins/lead.js; do cmp "$f" "$cfg/$f"; done
-[[ $(wc -l < "$cfg/.opencode-neon-files") -eq 17 ]]
+plugins=(plugins/lead.js plugins/neon-requests/intent.js plugins/neon-requests/tui.js)
+for f in agents/panel-*.md agents/source-*.md "${plugins[@]}"; do cmp "$f" "$cfg/$f"; done
+expected=(agents/*.md commands/*.md opencode.jsonc "${plugins[@]}")
+[[ $(wc -l < "$cfg/.opencode-neon-files") -eq ${#expected[@]} ]]
 bash install.sh --remove
 [[ -z $(find "$cfg" -type f -print -quit) ]]
+
+# Keep identical preexisting files and local edits. Conflicts must stop the whole install.
+cp plugins/neon-requests/intent.js "$cfg/plugins/neon-requests/"
+echo 'custom TUI' > "$cfg/plugins/neon-requests/tui.js"
+if bash install.sh --lead 2>/dev/null; then exit 1; fi
+[[ ! -e "$cfg/plugins/lead.js" && ! -e "$cfg/agents/neon-build.md" ]]
+rm "$cfg/plugins/neon-requests/tui.js"
+bash install.sh --lead
+echo 'custom TUI' > "$cfg/plugins/neon-requests/tui.js"
+bash install.sh --remove
+cmp plugins/neon-requests/intent.js "$cfg/plugins/neon-requests/intent.js"
+[[ $(cat "$cfg/plugins/neon-requests/tui.js") == 'custom TUI' && ! -e "$cfg/plugins/lead.js" ]]
+
+# A directory or file replaced by a symlink must never expose its target to removal.
+for path in plugins plugins/neon-requests plugins/neon-requests/tui.js; do
+  export OPENCODE_CONFIG_DIR="$tmp/link-${path##*/}"
+  cfg=$OPENCODE_CONFIG_DIR
+  target="$tmp/outside-${path##*/}"
+  bash install.sh --lead
+  mv "$cfg/$path" "$target"
+  ln -s "$target" "$cfg/$path"
+  bash install.sh --remove
+  [[ -L "$cfg/$path" ]]
+  cmp plugins/neon-requests/tui.js "$cfg/plugins/neon-requests/tui.js"
+  if bash install.sh --lead 2>/dev/null; then exit 1; fi
+  [[ ! -e "$cfg/agents/neon-build.md" && ! -e "$cfg/.opencode-neon-files" ]]
+done
 echo 'Installer checks passed.'

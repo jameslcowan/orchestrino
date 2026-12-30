@@ -31,6 +31,13 @@ Auto checks the model catalog and login metadata. It cannot see remaining subscr
 
 ## Voice and maintenance
 
-In the terminal, select the slash command first, dictate its arguments with system dictation, review and press Enter. For example, type `/lead ` and dictate “G. P. T., extra high.” The plugin does not record audio.
+With `--lead`, dictate into the normal OpenCode prompt and submit. No slash prefix required. The plugin reads submitted English text and never records audio.
+
+- “Switch to G. P. T., extra high.” or “Make Claude the lead.” The selection stays in this session until changed.
+- “Turn on auto routing.” Let the task choose the lead.
+- “Run an arena to compare the two layouts.” Keep the current lead or Auto.
+- “Have Claude lead a swarm to fix login.” Switch and run the task once.
+
+Start with the request and name the lead you want. The [local rules](plugins/neon-requests/intent.js) recognize common phrasing. Questions like “What does swarm do?” pass through. Use an idle main session. A simple switch submitted with Enter in the terminal runs locally. Other clients may generate a brief acknowledgment.
 
 Run `bash tests/install.sh` and `node --experimental-default-type=module --test tests/lead.mjs` to test without model calls. Uninstall with `bash install.sh --remove`, then reload. This preserves edited files and leaves OpenCode’s stored session data in place.
