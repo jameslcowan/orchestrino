@@ -50,6 +50,8 @@ for host in codex claude; do [[ $(<"$home/$host.registration") == "$app/bridge/i
 for dir in .agents .claude; do cmp bridge/SKILL.md "$home/$dir/skills/orchestrino/SKILL.md"; done
 cmp bridge/server.js "$oc/plugins/orchestrino/server.js"
 cmp bridge/orchestrino-worker.md "$oc/agents/orchestrino-worker.md"
+cmp bridge/orchestrino-reader.md "$oc/agents/orchestrino-reader.md"
+for f in native claude native-opencode; do cmp "bridge/$f.mjs" "$app/bridge/$f.mjs"; done
 bridge_install
 sha256sum --check --status "$app/.files"
 

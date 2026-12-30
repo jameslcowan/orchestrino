@@ -4,6 +4,18 @@ Use an existing OpenCode 2.6.7 installation on Linux with Node 22+, Bash and GNU
 
 Run `bash bridge/install.sh` from the checkout and restart the client. It registers a local MCP server and a skill for installed clients, plus a guarded OpenCode worker. It requires no npm packages or running terminal window. The separate OpenCode lead plugin is optional.
 
+## Native swarm
+
+Sign into Claude Code with your Claude plan and connect Google AI Ultra in OpenCode. Tested with Claude Code 2.1.354 and OpenCode 2.6.7 on Linux. Open a new Codex session and dictate either example.
+
+> Preview a native swarm to check the parser.
+
+> Run a swarm with Claude Code and OpenCode to fix the parser. Claude Code, propose the patch. OpenCode, find a regression test.
+
+“Run a native swarm to …” is the short form. Your host leads. The bridge checks both subscriptions first, then starts `claude -p` (Opus) and `opencode run` (Neon) in parallel. You get two named reports. Only the host edits and tests. This pair is fixed and independent of saved teams. Use ordinary swarms for other combinations.
+
+The host can pass up to 12 sanitized text excerpts (128 KiB total) in `files` as `{path, text}` entries. Workers can search and read a temporary copy. No shell, writes or nested agents. The bridge deletes the copy after each run. OpenCode retains an archived session. [Google's Ultra pilot](https://opencode.ai/docs/providers/#google) permits logging and human review. Keep sensitive code out of the brief and excerpts.
+
 ## Say it or type it
 
 Use your usual dictation shortcut. The client receives text and may ask for tool approval.
@@ -19,7 +31,7 @@ Use [team settings](../ROUTING.md#teams) for permanent choices. Say “Show my t
 
 ## What leaves your machine
 
-Each selected provider gets the task and any relevant excerpts the host includes. The lead also receives the proposals. OpenCode retains archived sessions locally. Keep secrets out of requests. Workers have no tools. Arenas are read-only. In swarms only the host can edit and test.
+Each selected provider gets the task and any relevant excerpts the host includes. The lead also receives the proposals. OpenCode retains archived sessions locally. Keep secrets out of requests. Ordinary bridge workers have no tools. Arenas are read-only. In swarms only the host can edit and test.
 
 The bridge checks sign-in types, model IDs and provider settings before dispatch and again in OpenCode. A failed check or failed worker stops the run. Already dispatched requests can still use quota. The bridge cannot control host billing, plan limits or provider overages. Disable extra usage separately if you need a hard spend cap.
 

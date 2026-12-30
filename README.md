@@ -3,9 +3,12 @@
 Coordinate **Neon, GPT, Claude, Grok and Copilot** from OpenCode, Claude Code or Codex. [Replay a real run](https://jameslcowan.github.io/orchestrino/#replay).
 
 - **Swarm** divides a task among workers. The lead combines their answers.
+- **Native swarm** lets Codex send work directly to Claude Code (Opus) and OpenCode (Neon) in parallel. Codex applies and tests the changes.
 - **Arena** compares independent proposals and picks a winner or tie.
 
 > Have Neon lead a swarm with all five minus Grok to fix the parser.
+
+> Run a native swarm to fix the parser. Claude Code, propose the patch. OpenCode, find a regression test.
 
 “All five” includes a separate worker on the lead subscription. Say “without the lead” to omit that worker. [Save teams and switch defaults](ROUTING.md#teams).
 

@@ -65,6 +65,19 @@ test("verbatim requests and safe handler errors each produce one response", asyn
   assert.deepEqual(messages.find(m => m.id === 2).result, { content: [{ type: "text", text: "Provider offline" }], isError: true })
 })
 
+test("native swarm file excerpts pass intact and path strings cannot replace files", async t => {
+  const { init, call, calls, messages } = client(t)
+  init()
+  const request = "Run a native swarm to review"
+  const args = { request, files: [{ path: "src/main.ts", text: "const answer = 42" }] }
+  call(1, args)
+  call(2, { request, files: "/some/local/file" })
+  await setImmediate()
+  assert.equal(calls.length, 1)
+  assert.deepEqual(calls[0][1], args)
+  assert.equal(messages.find(m => m.id === 2).result.isError, true)
+})
+
 test("malformed input, notifications and invalid calls never reach the handler", t => {
   const { init, call, calls, input, messages, send } = client(t)
   assert.equal(init("unknown").result.protocolVersion, "2025-11-25")

@@ -213,6 +213,23 @@ test("service isolates workers, rechecks auth, and blocks custom compaction in w
   const blocked = "orchestrino-blocked"
   assert.equal(await resolve("primary", worker, routes.grok), blocked)
   assert.equal(await resolve("compaction", "compaction", routes.gpt), blocked)
+  const reader = "orchestrino-reader"
+  const input = { agent: reader, tools: { read: {}, grep: {}, shell: {}, subagent: {}, glob: {}, mcp: {} } }
+  hooks.context(input)
+  hooks.retry(input)
+  assert.deepEqual(input.tools, { read: {}, glob: {}, grep: {} })
+  assert.equal(input.decision.retry, false)
+  session.agent = reader
+  assert.equal(await resolve("primary", reader, routes.gpt), blocked)
+  session.title = "Orchestrino · neon"
+  const neon = fixture("neon")
+  for (const k of Object.keys(catalog)) catalog[k].push(...neon[k])
+  assert.equal(await resolve("primary", reader, routes.neon), "google-ai-plan")
+  assert.equal(await resolve("compaction", "compaction", routes.neon), blocked)
+  neon.integrations[0].connections[0].method = "key"
+  assert.equal(await resolve("primary", reader, routes.neon), blocked)
+  session.title = "Orchestrino · gpt"
+  session.agent = worker
   catalog.integrations[0].connections[0].method = "key"
   assert.equal(await resolve("primary", worker, routes.gpt), blocked)
   session.agent = "build"

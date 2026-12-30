@@ -6,6 +6,7 @@ import { routes, report } from "./guard.mjs"
 import { teamCommand } from "../core/preferences.mjs"
 import { plan, runTeam } from "./team.mjs"
 import { preflight, run } from "./opencode.mjs"
+import { nativePlan, nativeSwarm } from "./native.mjs"
 
 process.env.PATH = [join(homedir(), ".local", "bin"), process.env.PATH].filter(Boolean).join(delimiter)
 
@@ -14,6 +15,11 @@ async function handle(name, args, signal) {
     const message = teamCommand(args.request)
     if (!message) throw Error("Use an explicit team command. Try ‘Show my teams’.")
     return message
+  }
+  if (name === "orchestrino_run") {
+    const native = nativePlan(args.request, args.context)
+    if (native) return nativeSwarm(native, args, signal)
+    if (args.files !== undefined) throw Error("Source excerpts require a native swarm.")
   }
   const task = name === "orchestrino_run" && plan(args.request, args.context)
   const names = task ? [...new Set([task.lead, ...task.workers])] : Object.keys(routes)

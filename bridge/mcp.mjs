@@ -2,18 +2,24 @@ import { createInterface } from "node:readline"
 
 const legacy = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 const modern = "2026-07-28"
-const serverInfo = { name: "orchestrino", version: "0.2.0" }
+const serverInfo = { name: "orchestrino", version: "0.3.0" }
 const capabilities = { tools: {} }
 const instructions = "When the user asks for a swarm or arena, including by voice, call orchestrino_run once. Preserve exclusions, presets and the requested lead. All five includes a separate worker for the lead. For explicit team settings use orchestrino_team. Never forward chat history, shared messages or secrets. Never retry automatically."
 const tools = [
   {
     name: "orchestrino_run",
-    description: "Run one explicit swarm or arena request and wait for the result. Supports Neon, GPT, Claude, Grok and Copilot. Only the host edits in a swarm. Arenas are read-only.",
+    description: "Run one dictated or typed swarm or arena. 'Run a native swarm to …' or 'Run a swarm with Claude Code and OpenCode to …' delegates directly to both CLIs. The host leads, edits and tests. Ordinary teams support Neon, GPT, Claude, Grok and Copilot. Arenas are read-only.",
     inputSchema: {
       type: "object", additionalProperties: false, required: ["request"],
       properties: {
         request: { type: "string", minLength: 1, description: "The user's current request verbatim, including routing instructions." },
         context: { type: "string", description: "Only necessary, sanitized project details in plain text." },
+        files: { type: "array", maxItems: 12,
+          description: "Native swarm only. Selected sanitized source excerpts for both CLIs to inspect. 128 KiB total. Never include secrets.",
+          items: { type: "object", additionalProperties: false, required: ["path", "text"], properties: {
+            path: { type: "string", description: "Relative display name, e.g. src/main.rs" },
+            text: { type: "string", description: "Contents or excerpt, supplied inline" },
+          } } },
         dryRun: { type: "boolean", description: "Preview routing without calling models." },
       },
     },
@@ -88,7 +94,8 @@ export function serve(handle, input = process.stdin, output = process.stdout) {
     const tool = tools.find(item => item.name === name)
     if (!tool) return fail(id, -32602, "Unknown tool")
     const fields = tool.inputSchema.properties
-    if (!object(args) || Object.keys(args).some(k => !Object.hasOwn(fields, k) || typeof args[k] !== fields[k].type))
+    if (!object(args) || Object.keys(args).some(k => !Object.hasOwn(fields, k) ||
+      (fields[k].type === "array" ? !Array.isArray(args[k]) : typeof args[k] !== fields[k].type)))
       return reply(content("Unexpected argument or invalid argument type.", true))
     if (tool.inputSchema.required && !args.request?.trim())
       return reply(content("A nonempty request is required.", true))

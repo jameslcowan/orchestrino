@@ -64,6 +64,14 @@ function overlay(item, url, variant = false, legacy = false) {
   requireSafe(s?.baseURL === url && only(s?.compaction, ["type"]))
 }
 
+const isClaudePlan = status => status?.loggedIn === true && status.authMethod === "claude.ai" &&
+  status.apiProvider === "firstParty" && ["max", "pro", "team", "enterprise"].includes(status.subscriptionType)
+
+export function checkClaude(env, status) {
+  if (Object.keys(env).some(key => env[key] && overrides.claude.test(key))) throw Error(fixes.env)
+  if (!isClaudePlan(status)) throw Error(fixes.claude)
+}
+
 export function checkRoute(name, catalog, env, claudeStatus) {
   requireSafe(typeof name === "string" && Object.hasOwn(routes, name) && record(env), "catalog")
   const { providerID, id } = routes[name]
@@ -73,10 +81,7 @@ export function checkRoute(name, catalog, env, claudeStatus) {
     login.connections.every(c => c && !c.status), "login")
   const method = name === "claude" ? "external" : "oauth"
   requireSafe(login.connections.every(c => c.type === "credential" && c.method === method), "method")
-  if (name === "claude") {
-    requireSafe(claudeStatus?.loggedIn === true && claudeStatus.authMethod === "claude.ai" &&
-      claudeStatus.apiProvider === "firstParty" && ["max", "pro", "team", "enterprise"].includes(claudeStatus.subscriptionType), "claude")
-  }
+  if (name === "claude") requireSafe(isClaudePlan(claudeStatus), "claude")
 
   const [pkg, url] = endpoints[name]
   const provider = one(catalog?.providers, p => p?.id === providerID, "provider")
