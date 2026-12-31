@@ -54,7 +54,6 @@ pub fn private(meta: &fs::Metadata) -> bool {
     meta.uid() == unsafe { libc::geteuid() } && meta.mode() & 0o077 == 0
 }
 pub fn open(dir: &Path) -> Result<Connection> {
-    let file = dir.join("board.sqlite");
     let meta = dir.symlink_metadata()?;
     let denied = Error(
         503,
@@ -63,6 +62,14 @@ pub fn open(dir: &Path) -> Result<Connection> {
     if !meta.is_dir() || !private(&meta) {
         return Err(denied);
     }
+    // SQLite NOFOLLOW also rejects parent aliases, e.g. macOS /var → /private/var.
+    // Resolve only the checked directory. Never follow a database symlink.
+    let physical = dir.canonicalize()?;
+    let resolved = physical.metadata()?;
+    if (meta.dev(), meta.ino()) != (resolved.dev(), resolved.ino()) {
+        return Err(denied);
+    }
+    let file = physical.join("board.sqlite");
     match fs::OpenOptions::new()
         .write(true)
         .create_new(true)

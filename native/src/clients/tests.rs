@@ -5,7 +5,8 @@ use std::{fs, os::unix::fs::PermissionsExt};
 // environment mutations, no external tools required beyond the shell.
 #[test]
 fn fixture_clients() {
-    let home = tempfile::tempdir().unwrap();
+    let base = env::temp_dir().canonicalize().unwrap();
+    let home = tempfile::tempdir_in(base).unwrap();
     for name in ["claude", "codex", "copilot", "gh", "agy", "grok"] {
         let p = home.path().join(name);
         fs::write(&p, FIXTURE).unwrap();

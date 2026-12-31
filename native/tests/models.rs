@@ -52,7 +52,7 @@ echo '{"type":"step_finish","part":{"reason":"stop"}}'
 "#;
 
 fn fixture() -> TempDir {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
     let home = temp.path();
     for (name, script) in [
         ("opencode", CLI),
