@@ -18,38 +18,39 @@ export function columns({ cards, native }) {
   return lists.map(list => list.sort((a,b) => b.updated - a.updated))
 }
 
-const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 const ease = "cubic-bezier(.2,.72,.18,1)"
 const rect = el => el.getBoundingClientRect()
 const center = box => box.left + box.width / 2
 const visible = (box, area) => center(box) >= area.left && center(box) <= area.right &&
-  box.top < Math.min(innerHeight,area.bottom) - 12 && box.bottom > Math.max(0,area.top) + 12
+  Math.min(box.bottom, area.bottom, innerHeight) - Math.max(box.top, area.top, 0) >= Math.min(box.height*.65,96)
 
 // A normal transform clips at each column's scroll boundary. Fly an inert copy
 // above the columns and let the real card own its final layout and keyboard focus.
-function fly(move, start, end, toCard, onCancel) {
-  const { card, old } = move
+function fly({ old, start, tone }, end, toCard, duration, play) {
   const copy = old.cloneNode(true)
   copy.inert = true
   copy.setAttribute("aria-hidden", "true")
   copy.classList.add("flight")
-  Object.assign(copy.style, { left:start.left+"px", top:start.top+"px", width:start.width+"px" })
+  // Retain the original width when redirecting a flight. Rewrapping its text
+  // at every waypoint would make a shrinking card taller than its destination.
+  const width = parseFloat(old.style.width) || start.width
+  Object.assign(copy.style, { left:start.left+"px", top:start.top+"px", width:width+"px",
+    transformOrigin:"0 0" })
+  copy.style.setProperty("--tone",tone)
   document.body.append(copy)
-  const dx = toCard ? end.left-start.left : center(end)-center(start)
-  const dy = toCard ? end.top-start.top : end.top+end.height/2-start.top-start.height/2
-  const options = {duration:530,easing:"cubic-bezier(.32,.04,.14,1)"}
-  const animation = copy.animate([
-    {transform:"translate(0,0) scale(1)",opacity:1},
-    {transform:"translate("+dx*.48+"px,"+(dy*.48-24)+"px) rotate(-1.4deg) scale("+(toCard ? 1.025 : .78)+")",offset:.45,opacity:1},
-    {transform:"translate("+dx+"px,"+dy+"px) scale("+(toCard ? .99 : .14)+")",opacity:0}
-  ],options)
-  const arrival = toCard && card.animate([
-    {opacity:0}, {opacity:0,offset:.43}, {opacity:1,transform:"translateY(-4px)",offset:.85},
-    {opacity:1,transform:"none"}
-  ],options)
-  const clear = () => { copy.remove(); animation.cancel(); if (arrival) arrival.cancel() }
-  onCancel.addEventListener("abort",clear,{once:true})
-  animation.finished.then(clear,clear)
+  const dx = center(end) - center(start)
+  const dy = toCard ? end.top - start.top : end.top + end.height/2 - start.top
+  const lift = Math.min(46, 18 + Math.hypot(dx,dy)*.047)
+  // Sample one continuous arc. A single easing controls the entire flight,
+  // so it never pauses at its apex or teleports into the new column.
+  const path = Array.from({length:13}, (_,i) => {
+    const t = i/12, arch = 4*t*(1-t)
+    const scale = (start.width*(1-t) + end.width*t*(toCard ? 1 : .26))/width + .036*arch
+    const x = dx*t + (start.width-scale*width)/2
+    const y = dy*t - lift*arch
+    return { transform:`translate(${x}px,${y}px) scale(${scale})`, opacity:Math.min(1, (1-t)*9) }
+  })
+  play(copy,path,{duration,easing:"cubic-bezier(.37,.05,.2,1)"},old.dataset.key)
 }
 
 export function kanban(rail, tabs, create, draw, announce) {
@@ -62,11 +63,28 @@ export function kanban(rail, tabs, create, draw, announce) {
     tabs.append(tab)
     return {lane, tab, list:lane.querySelector(".stack"), count:lane.querySelector("h3 span")}
   })
-  let selected, requested, initial, flights, entries = new Map()
-  const cancel = () => flights?.abort()
+  let selected, requested, initial, entries = new Map(), movingUntil = 0
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)")
+  const playing = new Map(), ghosts = new Map()
+  function play(el, frames, timing, key) {
+    const animation = el.animate(frames,timing)
+    const clear = () => {
+      if (key) {
+        el.remove()
+        if (ghosts.get(key) === el) ghosts.delete(key)
+      }
+      playing.delete(animation)
+    }
+    if (key) ghosts.set(key,el)
+    playing.set(animation,clear)
+    animation.onfinish = animation.oncancel = clear
+  }
+  function cancel() {
+    for (const [animation,clear] of playing) { animation.cancel(); clear() }
+  }
   const position = i => lanes[i].lane.offsetLeft - lanes[0].lane.offsetLeft
   function jump(i, card, instant = false) {
-    const behavior = instant || reduced() ? "instant" : "smooth"
+    const behavior = instant || reduced.matches ? "instant" : "smooth"
     requested = i
     rail.scrollTo({left:position(i),behavior})
     locate()
@@ -74,6 +92,7 @@ export function kanban(rail, tabs, create, draw, announce) {
     if (card) {
       if (rect(rail).top < 0 || rect(rail).top > innerHeight - 160) rail.scrollIntoView({block:"center",behavior})
       list.scrollTo({top:card.offsetTop - 5,behavior})
+      card.querySelector("button")?.focus({preventScroll:true})
     }
   }
   function locate() {
@@ -92,27 +111,56 @@ export function kanban(rail, tabs, create, draw, announce) {
     }
   }
   rail.addEventListener("scroll",locate,{passive:true})
-  rail.addEventListener("pointerdown",() => { requested = null })
-  window.addEventListener("scroll",cancel,{capture:true,passive:true})
+  rail.addEventListener("pointerdown",() => { requested = null; cancel() })
+  window.addEventListener("scroll", e => {
+    if (e.target !== document && !rail.contains(e.target)) return
+    movingUntil = performance.now()+130
+    cancel()
+  },{capture:true,passive:true})
+  window.addEventListener("resize",cancel)
+  document.addEventListener("visibilitychange",cancel)
+  // A status change can replace the button a native dialog would restore.
+  function restore(key, action) {
+    const entry = entries.get(key)
+    const target = entry && [...entry.card.querySelectorAll("button")].find(b => b.className === action)
+    if (entry && !tabs.hidden && !visible(rect(entry.card),rect(rail)))
+      lanes[entry.i].tab.focus({preventScroll:true})
+    else (target || entry?.card.querySelector("button") || rail).focus({preventScroll:true})
+  }
+  document.addEventListener("focusin", e => {
+    const dialog = e.target.closest("dialog")
+    if (!dialog) return
+    cancel()
+    const opener = e.relatedTarget
+    if (opener && rail.contains(opener)) {
+      const key = opener.closest("article")?.dataset.key
+      if (key) dialog.addEventListener("close", () => {
+        if (!dialog.open && (document.activeElement === document.body || dialog.contains(document.activeElement)))
+          restore(key,opener.className)
+      }, { once:true })
+    }
+  })
+  reduced.addEventListener("change",cancel)
   function measure() {
     if (!rail.clientWidth) return
     locate()
     if (initial != null) {
-      if (!tabs.hidden && position(initial)+lanes[initial].lane.clientWidth > rail.clientWidth)
-        jump(initial,null,true)
+      const left = position(initial)-rail.scrollLeft
+      if (!tabs.hidden && (left < 0 || left+lanes[initial].lane.clientWidth > rail.clientWidth)) jump(initial,null,true)
       initial = null
     }
   }
   new ResizeObserver(measure).observe(rail)
 
-  return function update(state) {
+  return function update(state, {filterChanged = false} = {}) {
     const groups = columns(state)
     const next = new Map(), moves = []
     const scroll = rail.scrollLeft, offsets = lanes.map(({list}) => list.scrollTop)
     const focus = document.activeElement, focused = focus?.closest("article")
     const action = focus?.className
-    const showing = rail.clientWidth && !document.hidden && !document.querySelector("dialog[open]")
-    cancel()
+    const showing = !filterChanged && rail.clientWidth && !document.hidden && !document.querySelector("dialog[open]")
+    const motion = showing && !reduced.matches && typeof rail.animate === "function" && performance.now() > movingUntil
+    const progress = []
     for (const [i,group] of groups.entries()) {
       for (const item of group) {
         const old = entries.get(item.key)
@@ -121,11 +169,21 @@ export function kanban(rail, tabs, create, draw, announce) {
         if (card !== old?.card) card.dataset.key = item.key
         next.set(item.key,{ card, signature, i })
         const newRun = !old && entries.size && item.report?.status === "running"
-        if (showing && (newRun || old && old.i !== i))
-          moves.push({ ...item, i, card, old:old?.card, start:old && rect(old.card) })
+        if (showing && (newRun || old && old.i !== i)) {
+          // A second status may arrive before the first flight has landed.
+          const source = ghosts.get(item.key) || old?.card
+          moves.push({ ...item, i, card, old:source, start:source && rect(source),
+            tone:source && getComputedStyle(source).getPropertyValue("--tone") })
+        } else if (motion && old && item.report?.status === "running" && old.card !== card) {
+          const voices = old.card.querySelectorAll(".voices span")
+          card.querySelectorAll(".voices span").forEach((voice,j) => {
+            if (voice.matches(".completed") && voices[j]?.matches(".running")) progress.push(voice)
+          })
+        }
       }
     }
-    const animate = moves.length && moves.length <= 3 && !reduced() && typeof rail.animate === "function"
+    const animate = motion && moves.length && moves.length <= 3
+    if (!motion) cancel()
     // Only measure the neighboring cards visible in the affected stacks.
     const neighbors = new Map()
     if (animate) for (const i of new Set(moves.flatMap(m => [m.i,entries.get(m.key)?.i]))) {
@@ -138,7 +196,16 @@ export function kanban(rail, tabs, create, draw, announce) {
           neighbors.set(el,el.offsetTop)
       }
     }
-    for (const [key,{card}] of entries) if (next.get(key)?.card !== card) card.remove()
+    for (const [key,{card}] of entries) if (next.get(key)?.card !== card) {
+      card.remove()
+      // Never stop an unrelated card's flight because a worker sent progress.
+      const ghost = ghosts.get(key)
+      if (ghost) {
+        ghost.getAnimations().forEach(a => a.cancel())
+        ghost.remove()
+        ghosts.delete(key)
+      }
+    }
     for (const [i,{list, count, tab}] of lanes.entries()) {
       const group = groups[i], size = group.length
       if (count.textContent !== String(size)) {
@@ -151,40 +218,49 @@ export function kanban(rail, tabs, create, draw, announce) {
         if (card !== before) list.insertBefore(card, before)
         else before = before.nextElementSibling
       }
-      if (offsets[i] && list.scrollTop !== offsets[i]) list.scrollTop = offsets[i]
+      if (filterChanged) list.scrollTop = 0
+      else if (offsets[i] && list.scrollTop !== offsets[i]) list.scrollTop = offsets[i]
     }
-    if (!entries.size || initial != null) initial = [1,2,0,3].find(i => groups[i].length)
+    if (filterChanged) initial = [0,1,2,3].find(i => groups[i].length)
+    else if (!entries.size || initial != null) initial = [1,2,0,3].find(i => groups[i].length)
     entries = next
     if (rail.scrollLeft !== scroll) rail.scrollLeft = scroll
     measure()
-    if (focused && document.activeElement !== focus) {
-      const entry = next.get(focused.dataset.key)
-      const target = entry && [...entry.card.querySelectorAll("button")].find(b => b.className === action)
-      const visibleControl = target || entry?.card.querySelector("button") || rail
-      if (entry && !tabs.hidden && !visible(rect(entry.card),rect(rail)))
-        lanes[entry.i].tab.focus({preventScroll:true})
-      else visibleControl.focus({preventScroll:true})
-    }
+    if (focused && document.activeElement !== focus) restore(focused.dataset.key,action)
+    if (progress.length <= 5) for (const voice of progress)
+      play(voice,[{transform:"scaleY(.45)"},{transform:"scaleY(1.12)"},{transform:"none"}],{duration:300,easing:ease})
     if (!moves.length) return
 
-    flights = new AbortController()
+    // Finish all reads before inserting floating copies or animating counters.
     const area = rect(rail)
-    for (const [card,y] of neighbors) {
-      const dy = y - card.offsetTop
-      if (dy) card.animate([{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:370,easing:ease})
-    }
-    let offscreen
-    for (const move of moves) {
-      const {tab, count} = lanes[move.i]
-      const end = rect(move.card), toCard = visible(end,area)
-      if (!toCard) offscreen ??= move
-      if (!animate) continue
+    const shifts = [...neighbors].map(([card,y]) => [card,y-card.offsetTop])
+    const targets = moves.map(move => {
+      const {tab,count} = lanes[move.i]
       const target = tabs.hidden ? count : tab
-      target.animate([{transform:"scale(1)"},{transform:"scale(1.12)"},{transform:"scale(1)"}],{duration:420,easing:ease})
-      if (move.start && visible(move.start,area))
-        fly(move,move.start,toCard ? end : rect(target),toCard,flights.signal)
-      else if (toCard)
-        move.card.animate([{transform:"translateY(-14px)",opacity:0},{transform:"none",opacity:1}],{duration:350,easing:ease})
+      const end = rect(move.card), toCard = visible(end,area)
+      return {move,target,end:toCard ? end : rect(target),toCard}
+    })
+    const offscreen = targets.find(t => !t.toCard)?.move
+    for (const [card,dy] of shifts) if (dy)
+      play(card,[{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:340,easing:ease})
+    const pulsed = new Set()
+    if (animate) for (const {move,target,end,toCard} of targets) {
+      const {start,card,i} = move
+      const travel = start && visible(start,area) && end.bottom > 0
+      const duration = travel ? Math.min(495,340 + Math.abs(end.left-start.left)*.28) : 0
+      if (travel) fly(move,end,toCard,duration,play)
+      // Begin the crossfade only as the lifted card reaches its landing point.
+      const delay = Math.round(duration*.60)
+      if (toCard) play(card,[
+        {opacity:0,transform:travel ? "translateY(-6px) scale(1.01)" : "translateY(-12px)"},
+        {opacity:1,transform:"translateY(1px)",offset:.65},
+        {opacity:1,transform:"none"}
+      ],{duration:285,delay,fill:"backwards",easing:ease})
+      if (!pulsed.has(target)) {
+        pulsed.add(target)
+        const tint = i === 3 ? "var(--green)" : "var(--blue)"
+        play(target,[{}, {transform:"scale(1.11)",color:tint,offset:.36}, {}],{duration:350,delay,easing:ease})
+      }
     }
     const move = offscreen || moves[0], name = stages[move.i].name
     announce(moves.length === 1 ? move.title + " → " + name : moves.length + " tasks moved",
