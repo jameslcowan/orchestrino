@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { join, delimiter } from "node:path"
+import { join, delimiter, dirname } from "node:path"
 import { homedir } from "node:os"
 import { fileURLToPath } from "node:url"
 import { existsSync } from "node:fs"
@@ -51,7 +51,8 @@ async function main() {
     const app = join(homedir(), ".local/share/orchestrino/app")
     const binary = join(app, "orchestrino")
     if (import.meta.dirname !== join(app,"bridge") || !existsSync(binary)) return serve(handle)
-    const child = spawn(binary, ["mcp"], {stdio:"inherit"})
+    const env = { ...process.env, PATH:dirname(process.execPath) + delimiter + process.env.PATH }
+    const child = spawn(binary, ["mcp"], {stdio:"inherit",env})
     for (const sig of ["SIGINT","SIGTERM","SIGHUP"]) process.once(sig, () => child.kill(sig))
     child.once("error", () => { process.exitCode = 1 })
     child.once("exit", code => { process.exitCode = code ?? 1 })
