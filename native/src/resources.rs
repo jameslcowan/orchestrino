@@ -151,6 +151,43 @@ pub fn status() -> Outcome<String> {
     Ok(status)
 }
 
+// Optional OS enforcement for descendants the scheduler cannot see. Enter the
+// scope once, before starting the host. No privileged daemon or persisted unit.
+#[cfg(target_os = "linux")]
+pub fn guard(args: &[String]) -> Outcome<String> {
+    use std::{os::unix::process::CommandExt, process::Command};
+    match args.first().map(String::as_str) {
+        Some(
+            "run" | "swarm" | "arena" | "preview" | "mcp" | "board" | "harnesses" | "resources"
+            | "status" | "usage" | "doctor" | "setup",
+        ) => {}
+        _ => return Err("Choose one Orchestrino operation, e.g. orchestrino guard board.".into()),
+    }
+    let tasks = setting("ORCHESTRINO_MAX_TASKS", 512, 16, 4096)?;
+    let ram = setting("ORCHESTRINO_RAM_PERCENT", 25, 5, 80)?;
+    let err = Command::new(crate::program("systemd-run")?)
+        .args([
+            "--user",
+            "--scope",
+            "--quiet",
+            "--collect",
+            "--expand-environment=no",
+        ])
+        .arg(format!("--property=TasksMax={tasks}"))
+        .arg(format!("--property=MemoryHigh={}%", ram * 4 / 5))
+        .arg(format!("--property=MemoryMax={ram}%"))
+        .args(["--property=MemorySwapMax=256M", "--"])
+        .arg(env::current_exe().map_err(|_| "Cannot find Orchestrino.")?)
+        .args(args)
+        .exec();
+    Err(format!("Cannot start guarded scope. {err}"))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn guard(_: &[String]) -> Outcome<String> {
+    Err("Guarded scopes require Linux and a systemd user session.".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

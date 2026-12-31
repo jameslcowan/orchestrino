@@ -368,3 +368,14 @@ fn low_headroom_blocks_work_before_dispatch() {
     assert!(String::from_utf8_lossy(&result.stderr).contains("Low memory"));
     assert!(fx.calls().is_empty());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn guard_does_not_run_arbitrary_commands_or_fall_back_when_missing() {
+    let fx = Fixture::new();
+    for op in ["guard", "bash", "resources"] {
+        let result = fx.command("guard").arg(op).output().unwrap();
+        assert!(!result.status.success());
+    }
+    assert!(fx.calls().is_empty())
+}

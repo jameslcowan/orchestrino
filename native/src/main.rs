@@ -31,6 +31,7 @@ fn cli(args: &[String]) -> Outcome<String> {
         .unwrap_or(("help", &[]));
     let cancel = AtomicBool::new(false);
     match op {
+        "guard"=>resources::guard(rest),
         "resources" if rest.is_empty()=>resources::status(),
         "open"|"url"=>launch::command(op=="open",rest),
         "board" => board::run(rest).map(|_|String::new()),
@@ -38,7 +39,7 @@ fn cli(args: &[String]) -> Outcome<String> {
         "mcp" if rest.is_empty() => mcp::serve().map(|_|String::new()),
         "--version" | "-V" => Ok(env!("CARGO_PKG_VERSION").into()),
         "--help" | "-h" | "help" => {
-            Ok("orchestrino mcp | harnesses | lead [id|host] | preview REQUEST | run REQUEST\n            swarm TASK | arena TASK | team OPTIONS | usage | resources | status | doctor | setup | connect\n            board [--runner] [--tailscale] | pair | remote\n            open | url [--remote] [--usage]".into())
+            Ok("orchestrino mcp | harnesses | lead [id|host] | preview REQUEST | run REQUEST\n            swarm TASK | arena TASK | team OPTIONS | usage | resources | status | doctor | setup | connect\n            board [--runner] [--tailscale] | pair | remote\n            open | url [--remote] [--usage] | guard COMMAND (Linux)".into())
         }
         "usage" if rest.is_empty() => Ok(usage::snapshot()),
         "usage" if rest==["--json"]=>Ok(usage::overview().to_string()),
