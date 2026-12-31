@@ -143,3 +143,14 @@ fn ambiguous_or_empty_requests_do_not_silently_dispatch() {
         assert!(route(input).is_err(), "{input}")
     }
 }
+#[test]
+fn empty_board_fields_use_saved_defaults_and_never_parse_the_card_as_a_command() {
+    let state =
+        json!({"teams":{"fast":["gpt","copilot"]},"defaults":{"swarm":"fast"},"lead":"grok"});
+    let card = json!({"flow":"swarm","lead":"","workers":"","title":"Have Neon lead an arena with all five","brief":"minus GPT"});
+    let plan = routing::card_route(&card, &state).unwrap();
+    assert_eq!(plan["lead"], "grok");
+    assert_eq!(plan["workers"], json!(["gpt", "copilot"]));
+    assert_eq!(plan["task"], card["title"]);
+    assert_eq!(plan["context"], card["brief"]);
+}

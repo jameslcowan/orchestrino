@@ -268,12 +268,15 @@ impl Team {
 }
 
 pub fn plan_card(card: &Value) -> Outcome<Value> {
-    let state = teams::load()?;
+    card_route(card, &teams::load()?)
+}
+
+pub(super) fn card_route(card: &Value, state: &Value) -> Outcome<Value> {
     let mut team = Team::default();
     if let Some(name) = card["lead"].as_str().filter(|name| !name.is_empty()) {
         team.assign(name, None)?
     }
-    if !card["workers"].is_null() {
+    if !card["workers"].is_null() && card["workers"] != "" {
         team.roster = Some((
             canonical(&card["workers"])?,
             "workers named in request".into(),
@@ -283,7 +286,7 @@ pub fn plan_card(card: &Value) -> Outcome<Value> {
         card["flow"].as_str().ok_or(HELP)?,
         card["title"].as_str().ok_or(HELP)?,
         card["brief"].as_str().unwrap_or(""),
-        &state,
+        state,
     )
 }
 pub(super) fn plan(request: &str, context: &str, state: &Value) -> Outcome<Value> {
