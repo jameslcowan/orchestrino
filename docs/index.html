@@ -7,14 +7,16 @@
   <meta name="description" content="Run your signed-in coding tools together. Preview who receives the brief, compare independent reviews and check results from your phone.">
   <meta name="theme-color" content="#faf9f4">
   <meta property="og:title" content="Orchestrino — Your AI agents, in concert">
-  <meta property="og:description" content="One request, multiple coding agents. See a five-agent arena and a three-agent swarm in action.">
-  <meta property="og:image" content="https://jameslcowan.github.io/orchestrino/assets/conductor.webp">
-  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <meta property="og:description" content="Ask your coding tools to split a job or compare independent solutions. Preview the team and follow progress from your phone.">
+  <meta property="og:image" content="https://jameslcowan.github.io/orchestrino/assets/orchestrino-card.png">
+  <meta property="og:image:alt" content="Orchestrino. Your AI agents, in concert.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/orchestrino.png" type="image/png">
   <link rel="preload" href="assets/newsreader.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/type.css">
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=baton">
+  <script src="app.js?v=baton" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -24,7 +26,7 @@
     <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16Q3 16 3 14V5q0-2 2-2h9q2 0 2 2"/></symbol>
   </svg>
   <header class="wrap">
-    <a class="brand" href="#top" aria-label="Orchestrino home"><img src="assets/mark.svg" alt="" width="37" height="34">Orchestrino</a>
+    <a class="brand" href="#top" aria-label="Orchestrino home"><img src="assets/orchestrino.png" alt="" width="46" height="46">Orchestrino</a>
     <nav aria-label="Main">
       <a href="#preview">How it works</a>
       <a href="#board">Mobile<span> board</span></a>
@@ -38,7 +40,7 @@
       <div class="wrap">
         <div class="pitch">
           <h1 id="intro">Your AI agents,<br>in concert<span>.</span></h1>
-          <p>Ask the coding tools you already pay for to review one change. Compare their answers or split the work. Your current tool makes the edits.</p>
+          <p>Give one task to the coding tools you already use. Split the work or compare independent answers. You choose who sees your code.</p>
           <div class="actions">
             <a class="button primary" href="#install"><svg class="icon"><use href="#prompt"/></svg>Get started</a>
             <a class="button" id="watch" href="#replay"><svg class="icon play"><use href="#triangle"/></svg>Watch replay</a>
@@ -186,7 +188,7 @@
           <a href="https://github.com/jameslcowan/orchestrino/blob/main/ROUTING.md#local-work-board">Set up your private board <svg class="icon"><use href="#external"/></svg></a>
         </div>
         <div class="phone" id="usage" role="group" aria-label="Mobile board example">
-          <div class="phone-top"><img src="assets/mark.svg" width="23" height="21" alt="">Orchestrino <small>Example</small></div>
+          <div class="phone-top"><img src="assets/orchestrino.png" width="23" height="23" alt="">Orchestrino <small>Example</small></div>
           <div class="switch" role="group" aria-label="Phone demo" hidden>
             <button aria-controls="task-demo" aria-pressed="true">Swarm</button>
             <button aria-controls="plan-demo" aria-pressed="false">Usage &amp; resets</button>
@@ -307,7 +309,7 @@ bash setup.sh --opencode</code></pre>
           </details>
         </div>
         <div id="walkthrough" role="group" aria-label="First review simulation" hidden>
-          <div class="walk-top"><img src="assets/mark.svg" alt="" width="25" height="23">Setup demo <span id="step">1 of 3</span></div>
+          <div class="walk-top"><img src="assets/orchestrino.png" alt="" width="25" height="25">Setup demo <span id="step">1 of 3</span></div>
           <div class="walk-stage">
             <h3 tabindex="-1">Try a sample review</h3>
             <label for="clients">Choose an example setup</label>
@@ -344,7 +346,7 @@ bash setup.sh --opencode</code></pre>
     </section>
   </main>
   <footer class="wrap">
-    <a class="brand" href="#top" aria-label="Orchestrino home"><img src="assets/mark.svg" alt="" width="29" height="26">Orchestrino</a>
+    <a class="brand" href="#top" aria-label="Orchestrino home"><img src="assets/orchestrino.png" alt="" width="34" height="34">Orchestrino</a>
     <a href="https://github.com/jameslcowan/orchestrino/blob/main/LICENSE">MIT License</a>
     <a href="https://github.com/jameslcowan/orchestrino">GitHub <svg class="icon"><use href="#external"/></svg></a>
   </footer>

@@ -12,7 +12,7 @@
  --blue:#a4b5ff;--press:#c2cdff;--inverse:#101832;--green:#72d7ad;--amber:#f1bd7c;--issue:#ff9c83;
  --soft:#1a1e23;--active:#191f30;--selected:#293558;--review:#26211b;--warm:#382d1f;--done:#142620
 }
-[data-theme=dark] img[src="/mark.svg"]{filter:brightness(1.7) saturate(.65)}
+[data-theme=dark] img[src="/mark.svg"]{background:#faf9f4;border-radius:24%;padding:2px}
 [data-theme=dark] .agent img:not([src="/mark.svg"]){filter:invert(.94)}
 [data-theme=dark] #summary{background:#202942}
 [data-theme=dark] #toast:not(:empty){background:#343a49}
@@ -29,7 +29,7 @@ body{margin:0;font:0.9375rem/1.46 var(--sans);letter-spacing:-.01em;color:var(--
 header{border-bottom:1px solid var(--line);background:var(--header)}
 header .wrap{min-height:74px}
 .brand{font-size:1.875rem;flex:none}
-.brand img{width:36px}
+.brand img{width:40px;aspect-ratio:1}
 .local{margin-left:12px;padding-left:20px;border-left:1px solid var(--line)}
 #checked,.hint,#empty,.local,.provider p{font-size:14px;color:var(--muted)}
 #checked{margin-left:auto}
@@ -273,7 +273,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:.9375rem/1.6 var(--sans);us
  .agent img{width:16px;height:16px}
  header .wrap{min-height:62px}
  .brand{font-size:23px;gap:5px}
- .brand img{width:29px}
+ .brand img{width:31px}
  #checked{font-size:12px}
  main.wrap{padding:24px 0}
  .primary{min-height:39px;padding:0 13px;font-size:14px}
