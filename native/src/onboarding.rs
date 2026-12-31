@@ -1,5 +1,6 @@
 //! First-run previews only inspect known clients. An actual review or login
 //! always requires a separate user action.
+mod compat;
 use crate::{
     engine, journal, models, process, program, request,
     workers::{self, BUILTINS},
@@ -163,6 +164,9 @@ fn preview(i: usize) -> String {
     format!("Preview · one {name} worker · {plan}\n{}\nOnly this example is sent. No project files or chat history. No worker has run.\nA review uses plan allowance. No API-key fallback. Provider overages may apply.",request::SAMPLE)
 }
 pub fn command(op: &str, args: &[String], cancel: &AtomicBool) -> Outcome<String> {
+    if op == "doctor" && args == ["--compat"] {
+        return compat::inspect(cancel);
+    }
     if op == "connect" {
         return connect(args.join(" "));
     }

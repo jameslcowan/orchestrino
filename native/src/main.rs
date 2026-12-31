@@ -39,7 +39,7 @@ fn cli(args: &[String]) -> Outcome<String> {
         "mcp" if rest.is_empty() => mcp::serve().map(|_|String::new()),
         "--version" | "-V" => Ok(env!("CARGO_PKG_VERSION").into()),
         "--help" | "-h" | "help" => {
-            Ok("orchestrino mcp | harnesses | lead [id|host] | preview REQUEST | run REQUEST\n            swarm TASK | arena TASK | team OPTIONS | usage | resources | status | doctor | setup | connect\n            board [--runner] [--tailscale] | pair | remote\n            open | url [--remote] [--usage] | guard COMMAND (Linux)".into())
+            Ok("orchestrino mcp | harnesses | lead [id|host] | preview REQUEST | run REQUEST\n            swarm TASK | arena TASK | team OPTIONS | usage | resources | status | doctor [--compat] | setup | connect\n            board [--runner] [--tailscale] | pair | remote\n            open | url [--remote] [--usage] | guard COMMAND (Linux)".into())
         }
         "usage" if rest.is_empty() => Ok(usage::snapshot()),
         "usage" if rest==["--json"]=>Ok(usage::overview().to_string()),

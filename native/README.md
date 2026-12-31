@@ -9,6 +9,7 @@ On Linux, install current stable Rust, Cargo and C build tools, then run `bash s
 For a portable build, download your platform’s artifact from a successful [Native packages run](https://github.com/jameslcowan/orchestrino/actions/workflows/native.yml). Extract the archive and use `./orchestrino` or `.\orchestrino.exe` in it. Sign in to the clients you use. The binary includes the board. OpenCode model teams also need the supplied worker plugin and agents. On Linux, `bash setup.sh --opencode` handles their installation. Register the absolute executable path with argument `mcp` in any compatible host.
 
 ```sh
+orchestrino doctor --compat
 orchestrino harnesses
 orchestrino preview "Have Claude Code lead a native swarm with all six harnesses to check the parser"
 orchestrino run "Have OpenCode lead a native arena with Codex and Grok Build to compare two layouts"
@@ -17,6 +18,8 @@ orchestrino swarm "review the proposed schema"
 orchestrino lead host
 orchestrino usage
 ```
+
+`orchestrino doctor --compat` looks for key options in the six clients’ help text. It runs in a temporary directory and sends no model prompts. A missing flag can also mean the client hides it. Use `orchestrino doctor` to check sign-ins and `orchestrino preview` to check a specific route.
 
 A dictated lead overrides the default once. `orchestrino lead` shows the current default. Use `host`, `claude-code`, `opencode`, `codex`, `antigravity`, `grok`, `copilot` or an eligible [local adapter](../bridge/README.md#add-a-cli).
 
