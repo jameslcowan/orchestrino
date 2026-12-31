@@ -153,6 +153,11 @@ pub fn route(name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
         ));
     }
     let flow = plan["workflow"].as_str().unwrap();
+    if flow == "arena" && workers.len() < 2 {
+        return Err(format!(
+            "Choose at least two eligible native arena workers. No calls made.{notes}"
+        ));
+    }
     let title = format!("Native {flow} · {lead} leads · {names}");
     if args["dryRun"] == true || plan["preview"] == true {
         let calls = if leader.is_some() {
@@ -160,7 +165,12 @@ pub fn route(name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
         } else {
             ""
         };
-        return Ok(format!("Preview · {title} · {} workers{calls} · subscription checks passed · no model calls{notes}",workers.len()));
+        let unit = if workers.len() == 1 {
+            "worker"
+        } else {
+            "workers"
+        };
+        return Ok(format!("Preview · {title} · {} {unit}{calls} · subscription checks passed · no model calls{notes}",workers.len()));
     }
     let seconds = match args.get("timeoutSeconds") {
         Some(n) => n.as_u64(),
@@ -348,6 +358,17 @@ impl Run<'_> {
         })?;
         if !answers.iter().any(Result::is_ok) {
             return Err("No worker completed. No fallback attempted.".into());
+        }
+        if arena && answers.iter().filter(|r| r.is_ok()).count() < 2 {
+            if leader.is_some() {
+                self.log.update(
+                    workers.len() + 1,
+                    "stopped",
+                    "",
+                    "Fewer than two completed proposals. No judgment.",
+                )?;
+            }
+            return Ok(());
         }
         if let Some(w) = leader {
             let mut evidence = Vec::new();

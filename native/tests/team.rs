@@ -293,3 +293,18 @@ fn mcp_lead_can_use_staged_files_and_journal_omits_them() {
     assert_eq!(fs::read_dir(briefs).unwrap().count(), 0);
     assert_eq!(fx.journal()["status"], "completed");
 }
+
+#[test]
+fn no_arena_judgment_with_only_one_proposal() {
+    let fx = Fixture::new();
+    fx.flag("arena");
+    fx.cli(
+        "run",
+        "Have local-a lead a native arena with local-b to compare",
+        false,
+    );
+    assert!(fx.calls().is_empty());
+    fx.flag("block-runtime-local-b");
+    assert!(fx.cli("run", ARENA, true).contains("partial"));
+    assert!(!fx.calls().contains("synthesize"));
+}

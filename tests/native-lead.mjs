@@ -25,3 +25,22 @@ test("lead requests preserve dry run, exclusions, files context and model routin
   assert.throws(()=>requestPlan({request:"Have Codex lead a native swarm to review",nativeLead:"grok"}))
   assert.throws(()=>requestPlan({request:"Run a native swarm to review",nativeLead:"/bin/foo"}))
 })
+
+import { sampleRequest } from "../bridge/onboarding.mjs"
+
+test("onboarding ignores a saved lead and cannot add more calls", () => {
+  const request=sampleRequest("claude-code")
+  assert.equal(requestPlan({request}).lead,"host")
+  assert.throws(()=>requestPlan({request,nativeLead:"codex"}))
+  assert.throws(()=>requestPlan({request,context:"extra"}))
+})
+
+test("all six names just the built-ins, with optional exclusions", () => {
+  const request="Let Claude Code lead a native swarm with all six harnesses minus Grok Build to test pairing"
+  const p=requestPlan({request})
+  assert.equal(p.lead,"claude-code")
+  assert.equal(p.chosen.length,5)
+  assert.ok(!p.chosen.includes("grok"))
+  assert.equal(requestPlan({request:"Preview an arena with all 6 to compare A and B"}).chosen.length,6)
+  assert.equal(requestPlan({request:"Run a native swarm to use all six ideas"}).task,"use all six ideas")
+})
