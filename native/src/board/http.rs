@@ -103,6 +103,8 @@ pub fn asset(path: &str) -> Option<Reply> {
 }
 
 fn exchange(client: &mut TcpStream, host: &Host) -> Result<Reply> {
+    // macOS inherits the listener's nonblocking mode. Wait for split requests up to the timeout.
+    client.set_nonblocking(false)?;
     let end = Instant::now() + TIMEOUT;
     let mut read = |buf: &mut [u8]| -> Result<usize> {
         let remaining = end

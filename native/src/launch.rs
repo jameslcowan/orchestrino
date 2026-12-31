@@ -105,7 +105,12 @@ mod tests {
             let addr = listener.local_addr().unwrap();
             let worker = thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
-                let _ = stream.read(&mut [0; 512]);
+                // A single TCP read can stop midway through ready()'s request.
+                for line in BufReader::new(&stream).lines() {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
                 write!(stream, "HTTP/1.1 {text}").unwrap()
             });
             assert_eq!(ready(addr), ok);
