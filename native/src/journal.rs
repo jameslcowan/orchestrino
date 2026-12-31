@@ -133,3 +133,28 @@ impl Journal {
         Ok(self.data.lock().unwrap().clone())
     }
 }
+
+#[test]
+fn interrupted_snapshot_keeps_bounded_unicode_draft_and_stops_waiting_phases() {
+    let temp = tempfile::tempdir().unwrap();
+    let row = entry(&json!({"name":"Test","id":"test"}), "work");
+    let log = Journal {
+        id: "fixture".into(),
+        path: temp.path().join("run.json"),
+        limit: 100,
+        data: Mutex::new(json!({"workers":[row,row],"status":"running"})),
+    };
+    log.update(0, "running", &"👋\n".repeat(60), "").unwrap();
+    let done = log.finish(true).unwrap();
+    let disk: Value = serde_json::from_slice(&fs::read(&log.path).unwrap()).unwrap();
+    assert_eq!(done, disk);
+    assert_eq!(done["status"], "cancelled");
+    assert!(done["workers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|w| w["status"] == "stopped"));
+    let draft = &done["workers"][0];
+    assert!(draft["truncated"] == true && draft["partial"] == true);
+    assert!(serde_json::to_vec(&draft["text"]).unwrap().len() <= 100);
+}
