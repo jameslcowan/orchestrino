@@ -1,4 +1,5 @@
 import { createServer } from "node:http"
+import { setTimeout as delay } from "node:timers/promises"
 import { readFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -7,11 +8,11 @@ import { execFileSync } from "node:child_process"
 import qrCode from "qrcode-generator"
 import { cards, deny, invite, mutate, openStore, redeem, result, runs, session } from "./store.mjs"
 import { runner } from "./runner.mjs"
-import { reports } from "./reports.mjs"
+import { reports, reportStamp } from "./reports.mjs"
 import { notifications } from "./notifications.mjs"
 import { routes } from "../bridge/guard.mjs"
 import { preflight } from "../bridge/opencode.mjs"
-import { usageData } from "../plugins/neon-requests/usage.mjs"
+import { connectedPlans, usageData } from "../plugins/neon-requests/usage.mjs"
 
 const providers = new Map(Object.entries(routes).map(([name, r]) => [r.providerID, name]))
 const roles = { "orchestrino-worker": "Bridge", "orchestrino-reader": "Native", "neon-build": "Build", "neon-panel": "Panel", "neon-web": "Research" }
@@ -40,11 +41,19 @@ export async function recent(file = join(process.env.XDG_DATA_HOME || join(homed
   finally { db?.close() }
 }
 
-export async function overview() {
+export async function overview({ usage = usageData, verify = preflight, limits = connectedPlans, activity = recent } = {}) {
   const names = Object.keys(routes)
+  const started = Date.now()
   const [stats, blocked, sessions] = await Promise.all([
-    usageData(), preflight(names, AbortSignal.timeout(15000)).catch(() => null), recent(),
+    usage(), verify(names, AbortSignal.timeout(15000)).catch(() => null), activity(),
   ])
+  // Both plugin endpoints can answer before OpenCode finishes loading accounts.
+  // Recheck metadata once after verified sign-in, within the browser's 24 s budget.
+  const missing = ["neon","grok","copilot"].filter(id => blocked && !blocked.has(id) && !stats[id]?.length)
+  if (missing.length && Date.now() - started < 6000) {
+    const recovered = await limits().catch(() => ({}))
+    for (const id of missing) if (recovered[id]?.length) stats[id] = recovered[id]
+  }
   const subscriptions = names.map(name => {
     const rows = [...(stats.models || [])].filter(([key]) => providers.get(key.split("/")[0]) === name)
     return { name, windows: stats[name] || [], fix: blocked ? blocked.get(name) || "" : null,
@@ -58,7 +67,7 @@ const files = new Map([["/", ["index.html", "text/html"]], ["/board.css", ["boar
 for (const icon of ["mark", "claude", "gemini", "githubcopilot", "grok", "openai"])
   files.set("/" + icon + ".svg", ["../docs/assets/" + icon + ".svg", "image/svg+xml"])
 
-for (const name of ["notify.js","sw.js","manifest.webmanifest","icon-192.png","icon-512.png","apple-touch-icon.png"])
+for (const name of ["lanes.js","notify.js","sw.js","manifest.webmanifest","icon-192.png","icon-512.png","apple-touch-icon.png"])
   files.set("/"+name,[name, name.endsWith(".js") ? "text/javascript" :
     name.endsWith(".png") ? "image/png" : "application/manifest+json"])
 
@@ -104,6 +113,10 @@ async function json(req) {
 export function board({ db, remote, enabled, read = overview, push = notifications(db), check, ask, runDir }) {
   const jobs = runner(db,{ enabled, check, ask, notify: id => push.send(id) })
   const nativeReports = reports(runDir)
+  // The runner writes through this connection. Native reports arrive via atomic rename.
+  // Hold an authenticated read briefly instead of repeatedly sending the entire board.
+  const changes = db.prepare("SELECT total_changes() AS n")
+  const revision = async () => changes.get().n + "." + await reportStamp(runDir)
   let pending, snapshot
   async function api(req,res,peer) {
     const {origin,host,key,secret} = peer
@@ -118,12 +131,21 @@ export function board({ db, remote, enabled, read = overview, push = notificatio
     const device = session(db,origin,secret)
     if (!post) {
       if (path === "/state") {
+        const since = req.headers["x-orchestrino-since"]
+        const until = Date.now() + 15000
+        let stamp = await revision()
+        while (since === stamp && Date.now() < until) {
+          await delay(350)
+          if (res.destroyed) return
+          stamp = await revision()
+        }
+        session(db,origin,secret)
         const native = await nativeReports().catch(() => null)
         session(db,origin,secret)
         jobs.expire()
         const devices = host ? db.prepare("SELECT id,label,created FROM devices WHERE expires>? ORDER BY created")
           .all(Date.now()).map(d => ({...d,current:d.id===device})) : []
-        return { host, devices, remoteUrl:host && remote ? remote.origin : null, runner:jobs.enabled, cards:cards(db), native }
+        return { revision:stamp, host, devices, remoteUrl:host && remote ? remote.origin : null, runner:jobs.enabled, cards:cards(db), native }
       }
       if (path.startsWith("/native/")) {
         const report = await nativeReports(path.slice(8))

@@ -30,12 +30,15 @@
 <main class="wrap" hidden>
  <div>
   <div class="row heading"><h1>Work board</h1><button id="add" class="primary"><span>+</span> New task</button></div>
-  <nav><a href="#usage">Usage &amp; resets</a><a href="#runs">Reports</a><a href="#activity">Sessions</a></nav>
+  <nav aria-label="Board"><span id="live">Live</span><a href="#runs">Reports</a><a href="#activity">Sessions</a></nav>
+  <a href="#usage" id="next-reset"><strong>Usage &amp; resets</strong><span id="next-time"></span></a>
   <p id="warning" role="alert"></p>
   <p id="offline" role="status" hidden>Connection lost. Showing the last saved board. Keep the host online and reconnect.</p>
   <button id="import" hidden>Import cards from this browser</button>
   <button id="reviews" hidden></button>
-  <div id="lanes"></div>
+  <div id="stages" role="group" aria-label="Jump to column"></div>
+  <div id="lanes" role="region" aria-label="Task columns" tabindex="0"></div>
+  <p id="announcer" role="status"></p>
   <p class="hint" id="help"></p>
   <section id="runs">
     <div class="row"><h2>Native swarms</h2><button class="action" id="all-reports" hidden></button></div>
@@ -64,11 +67,11 @@
     <label><input type="checkbox" id="automatic">Refresh every minute while visible</label>
   </div>
   <p id="usage-warning" class="issue" role="status"></p>
-  <p class="hint">Each plan shows its lowest remaining limit. Select a plan for details and sources.</p>
+  <p class="hint">Lowest balance first. Reset times are local.</p>
   <div id="providers"></div>
   <p class="hint" id="checks"></p>
   <p class="hint" id="totals"></p>
-  <p class="hint" id="limits">Resets use this device’s time. OpenCode activity includes cached tokens. Two tools may share a plan. Codex and Claude use their own CLI accounts, which may differ from OpenCode.</p>
+  <p class="hint" id="limits">OpenCode token counts cover the last 7 days, including cached tokens. Quota resets don’t clear this history. Select a plan to see its source. Tools can share a plan or use separate accounts.</p>
  </aside>
 </main>
 <dialog id="editor" aria-labelledby="heading">

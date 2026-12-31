@@ -33,14 +33,20 @@ function current(run) {
     w.status === "running" ? { ...w, status: "interrupted" } : w) }
 }
 
-export function reports(dir = join(homedir(), ".local/share/orchestrino/runs")) {
+const archive = join(homedir(), ".local/share/orchestrino/runs")
+export async function reportStamp(dir = archive) {
+  const folder = await lstat(dir).catch(() => null)
+  return folder?.isDirectory() && ownerOnly(folder) ? folder.mtimeMs : null
+}
+
+export function reports(dir = archive) {
   let stamp, summaries = []
   return async id => {
-    const folder = await lstat(dir).catch(() => null)
-    if (!folder?.isDirectory() || !ownerOnly(folder)) return id === undefined ? [] : null
+    const modified = await reportStamp(dir)
+    if (modified === null) return id === undefined ? [] : null
     if (id !== undefined) return current(await read(dir, id, false).catch(() => null))
     // Bridge snapshots are replaced by rename. Skip file reads during idle syncs.
-    if (stamp !== folder.mtimeMs) {
+    if (stamp !== modified) {
       const next = []
       for (const file of await readdir(dir)) {
         if (!file.endsWith(".json")) continue
@@ -48,7 +54,7 @@ export function reports(dir = join(homedir(), ".local/share/orchestrino/runs")) 
         if (run) next.push(run)
       }
       summaries = next.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 50)
-      stamp = folder.mtimeMs
+      stamp = modified
     }
     return summaries.map(current)
   }

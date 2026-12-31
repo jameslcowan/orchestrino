@@ -131,13 +131,14 @@ Paired devices can read cards and results, spend subscription quota when the run
 2. Choose **New task**. Type or dictate using your keyboard. Supported browsers can also use **Dictate** after confirmation. Speech services may process your audio. Review the text before saving.
 3. Pick a swarm or arena, a lead and a team. Default uses your saved settings. Auto selects by task. You can explicitly choose two to five workers.
 4. **Preview** shows the selected team and why. Choose **Launch** within two minutes to confirm that version of the card. The host checks subscriptions before dispatch. Workers see the title and brief. The lead also sees the proposals. Keep private material out of the brief.
-5. Follow each worker and the separate lead. A visible board checks every three seconds. One job runs at a time. A local stop can leave provider work in flight. Interrupted jobs are never automatically replayed.
+5. Swipe between columns or tap a column name. Each list scrolls independently. The visible board follows live changes. If a task moves out of view, tap the shortcut to find it. One board job runs at a time. A local stop can leave provider work in flight. Interrupted jobs are never automatically replayed.
 6. Open the review banner or notification. **Approve** moves a card to Done. **Reject** returns it to To do. The first decision wins. Unanswered reviews expire after 24 hours. History preserves previous runs. A board run cannot read a repository, edit files or run shell commands. Review the output before copying it to your coding client.
 
 ### Data and troubleshooting
 
 - The host stores cards, briefs, results, device sessions and push settings in `~/.local/share/orchestrino/board/board.sqlite`, a private local file. It is separate from OpenCode’s own archived sessions. Deleting a card removes its board history. Treat the host and its backups as sensitive.
-- Only the host reads OpenCode’s recent session metadata. These are individual sessions, not completed tasks. Progress comes directly from the board runner. CLI sessions started elsewhere do not automatically update a card.
+- Native swarms appear as read-only cards. Tap one for the report. Complete runs move to Done. Partial or stopped runs appear in Review. Only board proposals require approval. Recent OpenCode sessions are separate activity records.
+- **Usage & resets** shows the countdown and local reset time for each reported plan window. The seven-day OpenCode token count is a rolling activity total. Plan resets do not clear it.
 - Background alerts are optional and depend on browser support, permissions and connectivity. The browser’s push service delivers an encrypted run ID. Notifications contain no task text. The board also lists pending reviews. No offline edits or cached result pages.
 - If a device goes offline, reconnect and check the saved state before launching or deciding again. If an edit conflicts with a newer version, reopen the card. No silent overwrite.
 - The public GitHub site is an illustration. It never connects to the private board.

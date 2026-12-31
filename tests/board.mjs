@@ -8,9 +8,10 @@ import { once } from "node:events"
 import { setImmediate } from "node:timers/promises"
 import { DatabaseSync } from "node:sqlite"
 import { randomUUID } from "node:crypto"
-import { board, recent } from "../board/server.mjs"
+import { board, overview, recent } from "../board/server.mjs"
 import { initialize, invite, openStore, cards, result, mutate } from "../board/store.mjs"
 import { runner } from "../board/runner.mjs"
+import { columns } from "../board/lanes.js"
 
 const task = { title:"Test this with all five minus GPT", brief:"Have Grok lead a swarm", flow:"swarm", lead:"neon", workers:["gpt","neon"], lane:0 }
 const remote = { origin:"https://test.private.ts.net:8443", login:"owner@example.test" }
@@ -55,10 +56,45 @@ async function fixture(t, options = {}) {
   return { host, client, launches, sent, db, origin }
 }
 
+test("a cold quota read fills only verified gaps after account discovery, without another launch", async () => {
+  const calls = []
+  const row = left => [{left,period:"weekly",reset:Date.now()+900000}]
+  const options = {
+    usage:async () => ({gpt:row(43),claude:row(74),grok:row(92),neon:[],copilot:[]}),
+    activity:async () => [],
+    verify:async () => { await setImmediate(); calls.push("verified"); return new Map([["copilot","Sign in"]]) },
+    limits:async () => { calls.push("limits"); return {neon:row(87),grok:row(99),copilot:row(66)} }
+  }
+  const { subscriptions } = await overview(options)
+  const left = id => subscriptions.find(s => s.name === id).windows[0]?.left
+  assert.equal(left("neon"),87)
+  assert.equal(left("grok"),92)
+  assert.equal(left("copilot"),undefined)
+  assert.equal(left("gpt"),43)
+  await overview({...options, verify:async () => null})
+  assert.deepEqual(calls,["verified","limits"])
+})
+
+test("reviews stay out of Done and native reports retain their own stable keys", () => {
+  const cards = [{ id:"a", lane:0 }, { id:"b", lane:1, run:{ state:"review" }, updated:5 }, { id:"c", lane:2, updated:7 }]
+  const native = ["running","partial","failed","interrupted","completed"].map((status,i) => ({
+    id:"abcde"[i], status, updatedAt:i, workers:[{status}]
+  }))
+  const keys = () => columns({cards,native}).map(list => list.map(item => item.key))
+  assert.deepEqual(keys(),[["a"],["native-a"],["b","native-d","native-c","native-b"],["c","native-e"]])
+  native[0].status = native[0].workers[0].status = "completed"
+  native[0].updatedAt = 9
+  native[4].workers[0].partial = true
+  cards[1].lane = 2
+  cards[1].run.state = "approved"
+  assert.deepEqual(keys(),[["a"],[],["native-e","native-d","native-c","native-b"],["native-a","c","b"]])
+  assert.deepEqual(columns({cards,native:null}).map(list => list.length),[1,0,0,2])
+})
+
 test("the board authenticates reads, validates the exact origin and refuses untrusted proxies", async t => {
   const {host,client} = await fixture(t)
   const guest = client()
-  for (const path of ["/","/manifest.webmanifest","/sw.js","/icon-192.png","/board.js"])
+  for (const path of ["/","/manifest.webmanifest","/sw.js","/icon-192.png","/board.js","/lanes.js"])
     assert.equal((await guest(path)).status,200)
   for (const path of ["/state","/overview","/push","/runs/"+randomUUID(),"/native/"+randomUUID()])
     assert.equal((await guest(path)).status,401)
@@ -72,6 +108,34 @@ test("the board authenticates reads, validates the exact origin and refuses untr
   assert.equal((await client(true)("/state",null,{"tailscale-user-login":"other@example.test"})).status,403)
   assert.equal((await host("/overview")).json.reads,1)
   assert.equal((await host("/overview")).json.reads,1)
+})
+
+test("a waiting phone sees edits and new native reports, and loses access on revocation", {timeout:6500}, async t => {
+  const runDir = mkdtempSync(join(tmpdir(), "orchestrino-changes-"))
+  t.after(() => rmSync(runDir,{recursive:true,force:true}))
+  const { host, client } = await fixture(t,{runDir})
+  const phone = client(true)
+  await phone("/pair",{label:"Phone",code:(await host("/invite",{})).json.code})
+  const wait = async change => {
+    const {revision} = (await phone("/state")).json
+    assert.ok(revision)
+    const read = phone("/state",null,{"x-orchestrino-since":revision})
+    await new Promise(resolve => setTimeout(resolve,65))
+    await change()
+    return read
+  }
+  const edit = await wait(() => host("/cards",task))
+  assert.equal(edit.json.cards[0].title,task.title)
+  const id = randomUUID()
+  const report = await wait(() => writeFileSync(join(runDir,id+".json"),JSON.stringify({
+    id,createdAt:1,updatedAt:2,status:"completed",workers:[{name:"Worker",text:"PRIVATE"}]
+  }),{mode:0o600}))
+  assert.equal(report.json.native[0].id,id)
+  assert.doesNotMatch(report.text,/PRIVATE/)
+  const device = (await host("/state")).json.devices.find(d=>!d.current)
+  const revoked = await wait(() => host("/revoke",{id:device.id}))
+  assert.equal(revoked.status,401)
+  assert.doesNotMatch(revoked.text,/cards|native/)
 })
 
 test("native worker reports survive reloads and timeouts, with output only on authenticated detail reads", async t => {

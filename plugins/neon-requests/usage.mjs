@@ -116,7 +116,7 @@ async function grokWindows() {
 
 // Both installers expose the same read-only method. A server callback obtains
 // account data, the client receives percentages and reset times only.
-async function connectedPlans() {
+export async function connectedPlans() {
   const plans = { neon: [], grok: [], copilot: [] }
   for (const plugin of ["lead", "bridge"]) {
     const url = "/api/rpc/orchestrino." + plugin + ".limits/read"

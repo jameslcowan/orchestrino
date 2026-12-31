@@ -1,4 +1,5 @@
 import { startNotifications, reviewReady } from "./notify.js"
+import { kanban } from "./lanes.js"
 
 const $ = id => document.getElementById(id)
 const node = (tag, text, style) => {
@@ -44,34 +45,45 @@ function provider({ name, fix, tokens, windows }) {
   const summary = node("summary")
   el.append(summary)
   const percent = n => n.toLocaleString(undefined, {maximumFractionDigits:2}) + "%"
-  const first = windows.find(w => w.expired) ?? windows.reduce((a, w) => (w.left ?? Infinity) < (a?.left ?? Infinity) ? w : a, windows[0])
-  for (const w of [first, ...windows.filter(item => item !== first)]) {
-    const main = w === first
+  // Keep every reset visible, even when a different window has the lowest balance.
+  const sorted = [...windows].sort((a, b) => (a.left ?? Infinity) - (b.left ?? Infinity))
+  for (const w of sorted.length ? sorted : [undefined]) {
+    const main = w === sorted[0]
     const title = ({ "5h":"5 hours", "7d":"7 days", monthly:"Monthly", weekly:"Weekly" })[w?.period] || w?.period || "Plan"
     const row = node("span", undefined, "row allowance")
-    row.append(main ? agent(name) : node("span", title),
-      node("span", w?.expired ? "Awaiting update" : w?.left == null ? "Unavailable" : percent(w.left) + " left",
-        w?.left == null ? "issue" : "left"))
-    const box = main ? summary : el
-    box.append(row)
-    if (!w) break
-    if (w.left != null) {
+    const label = main ? agent(name) : node("span", title)
+    if (main && w) label.append(node("span", title, "period"))
+    row.append(label, node("span", w?.expired ? "Awaiting update" : w?.left == null ? "Unavailable" : percent(w.left) + " left",
+      w?.left == null ? "issue" : "left"))
+    summary.append(row)
+    if (main && w?.left != null) {
       const meter = node("progress")
       meter.max = 100
       meter.value = w.left
       meter.setAttribute("aria-label", names[name] + " " + title + " remaining")
       if (w.left < 15) meter.className = "low"
-      box.append(meter)
+      summary.append(meter)
     }
-    const reset = w.reset ? (w.expired ? "Reset passed " : "Resets ") + time(w.reset) : "Reset unavailable"
-    box.append(node("span", main ? title + " · " + reset : reset, "reset"))
-    if (w.left != null) el.append(node("p", percent(100 - w.left) + " used" + (w.detail ? " · " + w.detail : "")))
-    else if (w.detail) el.append(node("p", w.detail))
+    const reset = node("span", undefined, "reset")
+    if (w?.reset) {
+      const clock = node("time", time(w.reset))
+      clock.dateTime = new Date(w.reset).toISOString()
+      const remaining = node("span", w.expired ? "Reset passed" : "")
+      if (!w.expired) {
+        remaining.dataset.reset = w.reset
+        remaining.dataset.plan = names[name]
+      }
+      reset.append(remaining, clock)
+    } else reset.textContent = "Reset unavailable"
+    summary.append(reset)
+    if (w?.left != null) el.append(node("p", title + " · " + percent(100 - w.left) + " used" + (w.detail ? " · " + w.detail : "")))
+    else if (w?.detail) el.append(node("p", w.detail))
   }
   if (!windows.length) el.append(node("p", "Quota unavailable · " + hints[name], "issue"))
-  if (first?.source) {
-    const direct = ["Codex CLI", "Claude Code", "Grok CLI"].includes(first.source)
-    el.append(node("p", "Source · " + first.source + (direct ? "" : " via OpenCode"), "source"))
+  const source = sorted.find(w => w.source)?.source
+  if (source) {
+    const direct = ["Codex CLI", "Claude Code", "Grok CLI"].includes(source)
+    el.append(node("p", "Source · " + source + (direct ? "" : " via OpenCode"), "source"))
   }
   el.append(node("p", "OpenCode · " + count(tokens) + " tokens in 7 days", "source"))
   if (fix) el.append(node("p", "OpenCode · " + fix, "issue"))
@@ -80,22 +92,44 @@ function provider({ name, fix, tokens, windows }) {
 
 const minute = 60000
 let attempted = 0, expiry
+function countdown(ms) {
+  const m = Math.ceil(ms / minute), h = Math.floor(m / 60)
+  if (!h) return m + "m"
+  if (h < 24) return h + "h" + (m % 60 ? " " + m % 60 + "m" : "")
+  return Math.floor(h / 24) + "d" + (h % 24 ? " " + h % 24 + "h" : "")
+}
 function displayPlans(plans) {
   // A reset invalidates the last balance, even when the server is offline.
   clearTimeout(expiry)
   const now = Date.now()
-  let next = Infinity
   for (const { windows } of plans) for (const w of windows) {
-    if (!w.reset) continue
-    if (w.reset <= now) Object.assign(w, { left: null, detail: "", expired: true })
-    else next = Math.min(next, w.reset)
+    if (!Number.isFinite(w.reset) || w.reset <= 0 || w.reset > 8.64e15) w.reset = null
+    else if (w.reset <= now) Object.assign(w, { left: null, detail: "", expired: true })
   }
-  if (next < Infinity) expiry = setTimeout(() => displayPlans(plans), Math.min(next - now, 86400000))
   const reporting = plans.filter(s => s.windows.length && s.windows.every(w => w.left != null && w.reset)).length
   $("coverage").textContent = reporting + " of " + plans.length + " with limits and resets"
   const focused = document.activeElement?.closest(".provider")?.id
   $("providers").replaceChildren(...plans.map(provider))
   if (focused) $(focused)?.querySelector("summary").focus({ preventScroll:true })
+
+  // One local timer for all plans. Only change text until a balance expires.
+  const counters = [...$("providers").querySelectorAll("[data-reset]")].sort((a,b) => a.dataset.reset - b.dataset.reset)
+  function tick() {
+    const stamp = Date.now()
+    let next = Infinity, upcoming = "Reset times unavailable"
+    const stale = stamp - checkedAt > 2 * minute || $("usage-warning").textContent
+    for (const el of counters) {
+      const ms = Number(el.dataset.reset) - stamp
+      if (ms <= 0) return displayPlans(plans)
+      const duration = countdown(ms), text = "Resets in " + duration
+      if (el === counters[0]) upcoming = el.dataset.plan + (stale ? " in " + duration + " · stale" : " resets in " + duration)
+      if (el.textContent !== text) el.textContent = text
+      next = Math.min(next, (ms - 1) % minute + 1)
+    }
+    if ($("next-time").textContent !== upcoming) $("next-time").textContent = upcoming
+    if (next < Infinity) expiry = setTimeout(tick, next)
+  }
+  tick()
 }
 
 async function refresh() {
@@ -104,6 +138,7 @@ async function refresh() {
   $("refresh").disabled = $("usage-refresh").disabled = true
   $("usage-refresh").textContent = "Checking…"
   $("checked").textContent = "Checking activity…"
+  if (!checkedAt) $("next-time").textContent = "Checking plans…"
   try {
     const data = await api("/overview")
     sessions = data.sessions
@@ -113,14 +148,15 @@ async function refresh() {
     $("checks").textContent = plans.some(s => s.fix === null) ? "OpenCode sign-in check unavailable." :
       "OpenCode · " + verified + " of " + plans.length + " sign-ins verified"
     $("totals").textContent = "OpenCode · last 7 days · " + count(data.tokens) + " tokens · " + count(data.steps) + " steps"
-    displayPlans(plans)
     checkedAt = data.checked
     $("usage-time").textContent = "Checked " + time(checkedAt)
     $("usage-warning").textContent = ""
+    displayPlans(plans)
     $("checked").textContent = "Usage " + new Date(checkedAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})
   } catch {
     $("checked").textContent = checkedAt ? "Usage out of date" : "Usage unavailable"
     if (!checkedAt) $("usage-time").textContent = "Usage unavailable"
+    $("next-time").textContent = "Refresh to check limits"
     $("usage-warning").textContent = checkedAt ? "Refresh failed. Showing the previous reading." : "Check the host and try again."
   } finally {
     $("refresh").disabled = $("usage-refresh").disabled = false
@@ -128,7 +164,7 @@ async function refresh() {
   }
 }
 
-// Usage snapshots stay in memory. The three-second board sync only reads task state.
+// Usage snapshots stay in memory. Live board reads never poll providers.
 const main = document.querySelector("main"), editor = $("editor"), detail = $("detail")
 const aliases = Object.keys(names)
 const flow = c => c.flow === "arena" ? "Arena" : "Swarm"
@@ -153,11 +189,13 @@ function legacyCards() {
   } catch { return [] }
 }
 
-async function api(path, body) {
+async function api(path, body, signal, wait) {
   const headers = { "X-Orchestrino": "board" }
+  if (wait) headers["X-Orchestrino-Since"] = state.revision
   if (body) headers["Content-Type"] = "application/json"
+  const timeout = AbortSignal.timeout(wait || path !== "/state" ? 24000 : 8000)
   const res = await fetch(path, { headers, method: body ? "POST" : "GET", body: JSON.stringify(body),
-    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(path === "/state" ? 8000 : 24000) }).catch(() => null)
+    cache: "no-store", redirect: "error", signal: signal ? AbortSignal.any([signal,timeout]) : timeout }).catch(() => null)
   if (!res) throw Object.assign(Error("Connection interrupted. Refresh the board before trying again."), { unknown: true })
   if (res.status === 401 && state && path !== "/pair") {
     document.body.hidden = true
@@ -169,10 +207,14 @@ async function api(path, body) {
   return data
 }
 
-function notice(text) {
+function notice(text, jump, lane) {
   clearTimeout(timer)
-  $("toast").textContent = text
-  timer = setTimeout(() => { $("toast").textContent = "" }, 3600)
+  $("toast").replaceChildren(node("span",text))
+  if (jump) $("toast").append(action("View " + lane, () => {
+    jump()
+    $("toast").replaceChildren()
+  }))
+  timer = setTimeout(() => { if (!$("toast").matches(":focus-within")) $("toast").replaceChildren() }, jump ? 6500 : 3600)
 }
 async function copy(text) {
   try {
@@ -262,12 +304,10 @@ function commit(path, body, before) {
       }
       return sync()
     }
-    if (!launch) {
-      if (here()) detail.close()
-      notice("Result " + body.decision + ".")
-    }
+    if (here()) detail.close()
+    if (launch) notice("Run started.", () => openRun(response.id), "progress")
+    else notice("Result " + body.decision + ".")
     await sync()
-    if (launch && here()) await openRun(response.id)
   }, "detail-error")
 }
 function pairScreen() {
@@ -571,21 +611,37 @@ function tile(card) {
   }
   return el
 }
-function render() {
-  const reviews = state.cards.filter(c => c.run?.state === "review")
-  $("reviews").hidden = !reviews.length
-  $("reviews").textContent = reviews.length === 1 ? "1 result ready for review" : reviews.length + " results ready for review"
-  $("reviews").onclick = () => openRun(reviews[0].run.id)
-  $("lanes").replaceChildren(...labels.map((label, lane) => {
-    const col = node("section", undefined, "lane")
-    const tasks = state.cards.filter(c => c.lane === lane)
-    const h = node("h3", label)
-    h.append(node("span", tasks.length))
-    const plus = action("+", () => edit({ lane, flow: "swarm" }), "square")
-    plus.setAttribute("aria-label", "Add to " + label)
-    h.append(plus)
-    col.append(h, ...tasks.map(tile))
-    if (!tasks.length) col.append(action(["+ Add a task", "Move work here", "Move finished tasks here"][lane], plus.onclick, "empty"))
+function reportCard(run) {
+  const el = node("article",undefined,"native")
+  const body = action(undefined, () => openNative(run.id), "title")
+  const finished = run.workers.filter(w => w.status === "completed" && !w.partial).length
+  const outcome = run.status === "completed" && finished !== run.workers.length ? "partial" : run.status
+  const tag = node("small", "Native swarm", "row")
+  tag.append(node("span", outcome, "step " + outcome))
+  const workers = node("span",undefined,"voices")
+  for (const worker of run.workers) {
+    const voice = node("span",undefined,worker.partial ? "partial" : worker.status)
+    voice.title = worker.name + " · " + (worker.partial ? "partial" : worker.status)
+    workers.append(voice)
+  }
+  const foot = node("span",undefined,"row team-progress")
+  foot.append(workers,node("span",finished + "/" + run.workers.length + " finished"))
+  body.append(tag,node("b",run.title || "Native swarm"),foot,node("time",time(run.createdAt)))
+  el.append(body)
+  return el
+}
+
+function column({ lane, name }, index) {
+  const col = node("section",undefined,"lane")
+  col.setAttribute("aria-label",name)
+  const title = node("h3",name)
+  title.append(node("span"))
+  const list = node("div",undefined,"stack")
+  const text = ["Add a task", "Start or move a task here", "Results appear here for review", "Finished work lands here"][index]
+  if (lane !== null) {
+    const plus = action("+", () => edit({lane,flow:"swarm"}), "square")
+    plus.setAttribute("aria-label","Add to " + name)
+    title.append(plus)
     col.ondragover = e => { if (dragged) { e.preventDefault(); col.classList.add("over") } }
     col.ondragleave = e => { if (!col.contains(e.relatedTarget)) col.classList.remove("over") }
     col.ondrop = e => {
@@ -597,8 +653,25 @@ function render() {
       }
       dragged = null
     }
-    return col
-  }))
+  }
+  col.append(title, list, index === 0 ? action("+ " + text, () => edit({lane,flow:"swarm"}), "empty") : node("p",text,"empty"))
+  return col
+}
+
+const updateBoard = kanban($("lanes"), $("stages"), column, item => item.task ? tile(item.task) : reportCard(item.report),
+  (text, jump, name) => {
+    if (jump) notice(text,jump,name)
+    else $("announcer").textContent = text
+  })
+function render() {
+  const reviews = state.cards.filter(c => c.run?.state === "review")
+  $("reviews").hidden = !reviews.length
+  $("reviews").textContent = reviews.length === 1 ? "1 result ready for review" : reviews.length + " results ready for review"
+  $("reviews").onclick = () => {
+    if (reviews.length === 1) return openRun(reviews[0].run.id)
+    show("Review results", ...reviews.map(c => action(c.title, () => openRun(c.run.id), "entry action")))
+  }
+  updateBoard(state)
 }
 
 function followLink() {
@@ -614,14 +687,22 @@ function followLink() {
   openRun(id)
 }
 
-async function sync() {
-  const token = syncing = {}
+let nextSync
+async function sync(wait = false) {
+  clearTimeout(nextSync)
+  syncing?.abort()
+  const token = syncing = new AbortController()
+  const stale = () => syncing !== token || token.signal.aborted
+  let delay = 3000
   try {
-    const next = await api("/state")
-    if (syncing !== token) return
+    const next = await api("/state", undefined, token.signal, wait)
+    if (stale()) return
+    if (wait && (busy || dragged)) { delay = 300; return }
     const previous = state
     state = next
+    if (state.revision) delay = 100
     $("offline").hidden = true
+    $("live").textContent = "Live"
     if (!previous || previous.runner !== state.runner) {
       $("help").textContent = state.runner ? "Preview a route before launch. Tap a task to edit it or follow its progress." :
         "Copy a request into your coding agent. To launch from here, restart the board on the host with --runner."
@@ -635,43 +716,67 @@ async function sync() {
       startNotifications($("alerts"), api)
       followLink()
     }
-    if (!previous || state.runner !== previous.runner || JSON.stringify(state.cards) !== JSON.stringify(previous.cards)) {
+    const reportsChanged = !previous || JSON.stringify(state.native) !== JSON.stringify(previous.native)
+    if (reportsChanged || state.runner !== previous.runner || JSON.stringify(state.cards) !== JSON.stringify(previous.cards)) {
       render()
-      if (previous) for (const {run} of state.cards) {
-        if (run?.state === "review" && !previous.cards.some(c => c.run?.id === run.id && c.run.state === "review")) reviewReady(run.id)
+      if (previous) {
+        const pending = new Set(previous.cards.filter(c => c.run?.state === "review").map(c => c.run.id))
+        for (const {run} of state.cards) if (run?.state === "review" && !pending.has(run.id)) reviewReady(run.id)
       }
     }
-    if (!previous || JSON.stringify(state.native) !== JSON.stringify(previous.native)) {
+    if (reportsChanged) {
       nativeReports()
       if (!previous && location.hash === "#runs") $("runs").scrollIntoView()
       const latest = state.native?.find(r => r.id === viewing?.native)
       if (latest && viewing.updatedAt && (latest.updatedAt !== viewing.updatedAt || latest.status !== viewing.status))
         await openNative(latest.id)
+      if (stale()) return
     }
     if (reconcile) {
       const complete = reconcile
       reconcile = null
       await complete()
+      if (stale()) return
     }
     if (viewing && (active(viewing) || viewing.state === "review")) {
       const latest = state.cards.find(c => c.run?.id === viewing.id)?.run
       if (!latest || latest.state !== viewing.state || active(viewing) && latest.updated !== viewing.updated) await openRun(viewing.id)
     }
   } catch (e) {
-    if (syncing !== token) return
+    if (stale()) return
+    delay = 3000
     if (!state) {
       if (e.status === 401) pairScreen()
       else {
         $("checked").textContent = "Host unavailable"
         $("top").classList.add("retry")
       }
-    } else $("offline").hidden = false
-  } finally { if (syncing === token) syncing = null }
+    } else {
+      $("offline").hidden = false
+      $("live").textContent = "Offline"
+    }
+  } finally {
+    if (syncing === token) {
+      syncing = null
+      if (!document.hidden && $("gate").hidden) nextSync = setTimeout(poll, delay)
+    }
+  }
 }
 $("refresh").onclick = () => { if (state) refresh(); sync() }
 $("usage-refresh").onclick = refresh
 window.addEventListener("hashchange", followLink)
-function poll() { if (!document.hidden && !syncing && !busy && $("gate").hidden) sync() }
+window.addEventListener("offline", () => {
+  if (!state) return
+  $("offline").hidden = false
+  $("live").textContent = "Offline"
+  syncing?.abort()
+})
+window.addEventListener("online", () => { if (state && !document.hidden && !busy) sync() })
+function poll() {
+  if (document.hidden || syncing || !$("gate").hidden) return
+  if (busy || dragged) nextSync = setTimeout(poll, 300)
+  else sync(!!state?.revision && $("offline").hidden)
+}
 function refreshOnReturn() {
   if (!state || document.hidden || detail.open || editor.open || Date.now() - attempted < minute) return
   const rect = $("usage").getBoundingClientRect()
@@ -690,8 +795,16 @@ setInterval(() => {
     $("usage-warning").textContent = "Older reading. Refresh to check current limits."
   if (auto.checked) refreshOnReturn()
 }, 5000)
-document.addEventListener("visibilitychange", () => { poll(); refreshOnReturn() })
-setInterval(poll, 3000)
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    clearTimeout(nextSync)
+    syncing?.abort()
+  } else if ($("gate").hidden) {
+    if (!busy) sync()
+    else nextSync = setTimeout(poll, 300)
+    refreshOnReturn()
+  }
+})
 if (params.has("pair")) {
   history.replaceState(null, "", params.get("view") === "usage" ? "/#usage" : "/")
   pairScreen()
