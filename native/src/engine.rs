@@ -87,7 +87,7 @@ pub fn route(name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
         release: false,
     };
     let result = rpc(
-        json!({"action":"route","name":name,"args":args,"directory":session.dir}),
+        json!({"action":"route","name":name,"args":args}),
         Instant::now() + Duration::from_secs(1800),
         cancel,
     )?;
@@ -159,6 +159,7 @@ pub fn route(name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
         ));
     }
     let title = format!("Native {flow} · {lead} leads · {names}");
+    let excerpts = args["files"].as_array().map_or(0, Vec::len);
     if args["dryRun"] == true || plan["preview"] == true {
         let calls = if leader.is_some() {
             " + 2 lead calls"
@@ -170,7 +171,35 @@ pub fn route(name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
         } else {
             "workers"
         };
-        return Ok(format!("Preview · {title} · {} {unit}{calls} · subscription checks passed · no model calls{notes}",workers.len()));
+        let total = workers.len() + if leader.is_some() { 2 } else { 0 };
+        let (role, decision) = if flow == "arena" {
+            ("proposal", "judges")
+        } else {
+            ("assignment", "synthesizes")
+        };
+        let leadership = if let Some(w) = leader {
+            let dual = if workers.contains(&w) {
+                " (also a worker)"
+            } else {
+                ""
+            };
+            format!("{lead} plans and {decision}{dual}")
+        } else {
+            "host leads without extra calls".into()
+        };
+        let context = if plan["context"].as_str().is_some_and(|s| !s.is_empty()) {
+            "included"
+        } else {
+            "none"
+        };
+        let bytes = result["bytes"].as_u64().unwrap_or(0);
+        let count = workers.len();
+        return Ok(format!(
+            "Preview · {title} · {count} {unit}{calls} · subscription checks passed · no model calls\n\
+             Planned Orchestrino calls · {total} · one read-only {role} per worker · {leadership}\n\
+             Brief · task included · context {context} · excerpts {excerpts} ({bytes} bytes)\n\
+             No API-key fallback for built-ins. Provider request counts vary.{notes}"
+        ));
     }
     let seconds = match args.get("timeoutSeconds") {
         Some(n) => n.as_u64(),
@@ -188,6 +217,15 @@ pub fn route(name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
     {
         return Err("Use a short non-sensitive label.".into());
     }
+    let inputs = if excerpts == 0 {
+        json!([])
+    } else {
+        rpc(
+            json!({"action":"stage","directory":session.dir,"files":args["files"]}),
+            Instant::now() + Duration::from_secs(15),
+            cancel,
+        )?
+    };
     let mut rows: Vec<_> = workers.iter().map(|w| journal::entry(w, "work")).collect();
     if let Some(w) = leader {
         rows.insert(0, journal::entry(w, "plan"));
@@ -195,7 +233,7 @@ pub fn route(name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
     }
     let log = Journal::new(rows, flow, label, seconds)?;
     let until = Instant::now() + Duration::from_secs(seconds);
-    let brief = json!({"task":plan["task"],"context":plan["context"],"inputs":result["inputs"]});
+    let brief = json!({"task":plan["task"],"context":plan["context"],"inputs":inputs});
     let run = Run {
         session: &session,
         log: &log,

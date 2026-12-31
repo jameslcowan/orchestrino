@@ -7,10 +7,11 @@ export { nativePlan } from "./harnesses.mjs"
 
 // Accept sanitized text from the host, never a path to read from its machine.
 // Keep files under inputs/ so none can act as a workspace configuration file.
-export function stage(directory, files) {
+export function excerpts(files) {
   if (!Array.isArray(files) || files.length > 12) throw Error("Supply at most 12 source excerpts.")
   let bytes = 0
-  return files.map(file => {
+  const entries = []
+  for (const file of files) {
     const { path, text } = file ?? {}
     if (typeof path !== "string" || path.length > 240 || typeof text !== "string" || Object.keys(file).length !== 2 ||
         !path.split("/").every(s => /^[\w-][\w. -]*$/.test(s)) ||
@@ -18,13 +19,22 @@ export function stage(directory, files) {
         text.includes("\0") || (bytes += Buffer.byteLength(text)) > 131072)
       throw Error("Use safe relative names and at most 128 KiB of sanitized text.")
     const name = "inputs/" + path
-    const dest = join(directory, name)
+    if (entries.some(e => name === e.name || name.startsWith(e.name + "/") || e.name.startsWith(name + "/")))
+      throw Error("Use distinct file names.")
+    entries.push({ name, text })
+  }
+  // Previews and unsuccessful preflights never put the brief on disk.
+  return { bytes, stage(directory) {
     try {
-      mkdirSync(dirname(dest), { recursive: true, mode: 0o700 })
-      writeFileSync(dest, text, { flag: "wx", mode: 0o400 })
+      if (entries.length) mkdirSync(join(directory, "inputs"), { mode: 0o700 })
+      return entries.map(({ name, text }) => {
+        const dest = join(directory, name)
+        mkdirSync(dirname(dest), { recursive: true, mode: 0o700 })
+        writeFileSync(dest, text, { flag: "wx", mode: 0o400 })
+        return name
+      })
     } catch { throw Error("Cannot stage these excerpts. Use distinct file names.") }
-    return name
-  })
+  }}
 }
 
 // All available scans eligible adapters. A named team is strict: never silently
@@ -62,7 +72,7 @@ export async function nativeSwarm(plan, options, signal, overrides) {
   const directory = mkdtempSync(join(root, "native-"))
   const cleanup = []
   try {
-    const inputs = stage(directory, files)
+    const checked = excerpts(files)
     const { eligible, skipped } = await select(plan, signal, directory, overrides, cleanup)
     if (inventory === "inspect") return { ready: eligible.map(w => w.id), blocked: skipped }
     const note = skipped.map(w => "\nUnavailable · " + w.name + " · " + w.reason).join("")
@@ -70,8 +80,16 @@ export async function nativeSwarm(plan, options, signal, overrides) {
     if (inventory) return "Available native harnesses · " + (roster || "none") + note
     if (!eligible.length) throw Error("No verified harness available. No calls made." + note)
     const title = "Native swarm · host leads · " + roster
-    if (dryRun || plan.preview) return "Preview · " + title + " · subscription checks passed · no model calls" + note
+    if (dryRun || plan.preview) {
+      return [
+        "Preview · " + title + " · subscription checks passed · no model calls",
+        `Planned Orchestrino calls · ${eligible.length} · one read-only assignment per worker · host leads without extra calls`,
+        `Brief · task included · context ${plan.context ? "included" : "none"} · excerpts ${files.length} (${checked.bytes} bytes)`,
+        "No API-key fallback for built-ins. Provider request counts vary." + note,
+      ].join("\n")
+    }
 
+    const inputs = checked.stage(directory)
     const brief = JSON.stringify({ task: plan.task, context: plan.context, inputs })
     const log = journal(eligible, ms, label)
     const timeout = AbortSignal.timeout(ms)

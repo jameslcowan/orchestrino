@@ -42,11 +42,30 @@ test("native preview, cancellation and either failed subscription check make zer
   assert.equal(calls, 0)
 })
 
+test("preview counts verified workers and UTF-8 bytes without disclosing the brief", async () => {
+  const all = nativePlan("Use all available harnesses to review secret-task", "private-context")
+  const files = [{ path: "internal.txt", text: "private-data" }, { path: "hidden.txt", text: "é" }]
+  let calls = 0
+  const ready = { ...worker, check(_, directory) {
+    assert.equal(existsSync(join(directory, "inputs")), false)
+  }, run() { calls++ } }
+  const blocked = { ...ready, name: "two", check() { throw Error("subscription required") } }
+  const text = await nativeSwarm(all, { files, dryRun: true }, signal(), [ready, blocked])
+  assert.match(text, /Planned Orchestrino calls · 1 · one read-only assignment per worker · host leads without extra calls/)
+  assert.match(text, /context included · excerpts 2 \(14 bytes\)/)
+  assert.match(text, /No API-key fallback for built-ins/)
+  assert.match(text, /Unavailable · two · subscription required/)
+  assert.doesNotMatch(text, /internal|hidden|private|secret-task/)
+  assert.equal(calls, 0)
+})
+
 test("concurrent workers see selected excerpts, return in named order, and leave no snapshot", async () => {
   const pending = Promise.withResolvers()
   const files = [{ path: "src/main.js", text: "example content" }]
   let snapshot
-  const first = { ...worker, async run({ prompt, directory }) {
+  const first = { ...worker, check(_, directory) {
+    assert.equal(existsSync(join(directory, "inputs")), false)
+  }, async run({ prompt, directory }) {
     snapshot = directory
     assert.match(prompt, /inputs\/src\/main.js/)
     assert.doesNotMatch(prompt, /example content/)
@@ -70,8 +89,8 @@ test("invalid names, configs, private files and oversized snapshots fail before 
   for (const files of [
     ...["/etc/passwd", "../file", "src/.claude/config", "x/.env", "auth.json", "x/auth.pem", "CLAUDE.md",
         "a//b", "src/AGENTS.md", "opencode.jsonc"].map(path => [{ ...file, path }]),
-    [file, file], [null], [{ ...file, text: "x".repeat(131073) }], [Object.assign({}, file, { key: "bad" })],
-  ]) await assert.rejects(nativeSwarm(plan, { files }, signal(), [stub]))
+    [file, file], [file, { path: "a.js/child", text: "test" }], [null], [{ ...file, text: "x".repeat(131073) }], [Object.assign({}, file, { key: "bad" })],
+  ]) for (const dryRun of [true, false]) await assert.rejects(nativeSwarm(plan, { files, dryRun }, signal(), [stub]))
   assert.equal(calls, 0)
 })
 

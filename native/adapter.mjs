@@ -2,7 +2,7 @@
 // parallelism and journal. Reuse the exact same account guards as the CLI.
 import { handle } from "../bridge/index.mjs"
 import { harnesses } from "../bridge/harnesses.mjs"
-import { stage } from "../bridge/native.mjs"
+import { excerpts } from "../bridge/native.mjs"
 import { requestPlan } from "./request.mjs"
 import { readFileSync } from "node:fs"
 
@@ -16,8 +16,11 @@ async function dispatch({ action, name, args, directory, id, prompt, files }) {
     const plan = inventory ? {chosen:"all",excluded:[]} : name === "orchestrino_run" && requestPlan(args)
     if (!plan) return { reply:await handle(name,args,signal) }
     const registry = [...harnesses().values()].map(({id,name,role}) => ({id,name,role}))
-    return { plan, registry, inventory, inputs:stage(directory,args.files ?? []) }
+    // An older host expects route to write files immediately. Fail closed on a mixed install.
+    if (directory && args.files?.length) throw Error("Update the native host and reopen your MCP client before sending excerpts.")
+    return { plan, registry, inventory, bytes:excerpts(args.files ?? []).bytes }
   }
+  if (action === "stage") return excerpts(files).stage(directory)
   if (action === "usage") {
     const { snapshot } = await import("../plugins/neon-requests/usage.mjs")
     return await snapshot()
