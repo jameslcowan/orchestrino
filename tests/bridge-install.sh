@@ -64,6 +64,7 @@ if bridge_install; then exit 1; fi
 rm "$home/block-claude"
 bridge_install > "$tmp/report"
 grep -Fq 'codex claude' "$tmp/report"
+if grep -Fq '0.6 adapter' "$tmp/report"; then exit 1; fi
 cmp bridge/orchestrino "$home/.local/bin/orchestrino"
 [[ -x "$home/.local/bin/orchestrino" && -x "$app/orchestrino" ]]
 [[ $(<"$app/.checkout") == "$(pwd -P)" && $(stat -c %a "$app/.checkout") == 600 ]]
@@ -74,7 +75,8 @@ cmp bridge/orchestrino-worker.md "$oc/agents/orchestrino-worker.md"
 cmp bridge/orchestrino-reader.md "$oc/agents/orchestrino-reader.md"
 [[ $(launcher --version) == 'installed --version' && ! -e $app/bridge ]]
 launcher repair --dry-run | grep 'Preview only'
-launcher update --dry-run | grep 'Preview only'
+if launcher update --dry-run 2>"$tmp/error"; then exit 1; fi
+grep -Fq 'Check the remote' "$tmp/error"
 
 # A similar-looking foreign registration must survive update and removal.
 cp "$home/codex.registration" "$tmp/owned"
@@ -90,8 +92,9 @@ grep -Fq 'Existing claude registration' "$tmp/error"
 [[ -e $home/codex.registration && -e $home/claude.registration ]]
 
 # Simulate an older managed installation, including an interrupted replacement.
-mkdir -p "$app/bridge" "$app/board"
+mkdir -p "$app/bridge" "$app/board" "$app/native"
 legacy="$app/bridge/index.mjs"
+echo old > "$app/native/adapter.mjs"
 rm "$app/orchestrino"
 echo old > "$legacy"
 echo old > "$app/board/board.js"
@@ -116,9 +119,11 @@ if bridge_install; then exit 1; fi
 rm "$home/block-claude"
 launcher repair > "$tmp/repaired"
 grep -Fq 'installed setup' "$tmp/repaired"
+grep -Fq 'Fully quit and reopen all MCP clients' "$tmp/repaired"
+grep -Fq 'Keep the executable beside' "$tmp/repaired"
 cmp bridge/orchestrino "$home/.local/bin/orchestrino"
 sha256sum --check --status "$app/.files"
-[[ ! -e $legacy && ! -e $app/board/board.js ]]
+[[ ! -e $legacy && ! -e $app/board/board.js && ! -e $app/native/adapter.mjs ]]
 for host in codex claude; do grep -Fxq "  Command: $app/orchestrino" "$home/$host.registration"; done
 echo 'local edit' >> "$app/orchestrino"
 if bridge_install 2>"$tmp/error"; then exit 1; fi
@@ -149,4 +154,41 @@ grep -q 'none' "$tmp/report"
 [[ -f $app/orchestrino && ! -e $oc/agents/orchestrino-reader.md ]]
 bridge_install --remove
 [[ ! -f $app/orchestrino ]]
+
+# Exercise the launcher without a real remote, installer or user configuration.
+mkdir -p "$tmp/source" "$oc"
+echo "$tmp/source" > "$app/.checkout"
+echo 'echo "setup $*" >> "$HOME/actions"' > "$tmp/source/setup.sh"
+cat > "$bin/git" <<'GIT'
+#!/bin/bash
+case "$*" in
+  'remote get-url --all origin')
+    if [[ $STATE == foreign ]]; then echo https://example.org/other; else echo https://github.com/jameslcowan/orchestrino.git; fi ;;
+  'rev-parse --show-toplevel') echo "$PWD" ;;
+  'branch --show-current')
+    case $STATE in detached) exit 0 ;; other) echo main ;; *) echo feature/rust-host ;; esac ;;
+  'status --porcelain --untracked-files=normal')
+    case $STATE in dirty) echo '?? local' ;; error) exit 1 ;; esac ;;
+  pull*) echo "$*" >> "$HOME/actions"; [[ $STATE != diverged ]] ;;
+  *) exit 1 ;;
+esac
+GIT
+chmod +x "$bin/git"
+check() { env -i HOME="$home" PATH="$bin" STATE="$state" bash bridge/orchestrino "$@"; }
+for state in foreign detached other dirty error; do
+  if check update --dry-run 2>/dev/null || check update 2>/dev/null; then exit 1; fi
+done
+[[ ! -e $home/actions ]]
+check repair --dry-run
+state=clean
+check update --dry-run
+[[ $(<"$home/actions") == $'setup --bridge --dry-run\nsetup --bridge --dry-run' ]]
+echo 'hash plugins/lead.js' > "$oc/.opencode-neon-files"
+> "$home/actions"
+check update
+[[ $(<"$home/actions") == $'pull --ff-only origin feature/rust-host\nsetup --opencode' ]]
+state=diverged
+> "$home/actions"
+if check update; then exit 1; fi
+[[ $(<"$home/actions") == 'pull --ff-only origin feature/rust-host' ]]
 echo 'Bridge installer checks passed.'

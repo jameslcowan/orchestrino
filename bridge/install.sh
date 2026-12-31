@@ -174,6 +174,10 @@ for host in "${migrate[@]}"; do
   register "$host"
 done
 for host in "${missing[@]}"; do register "$host"; done
+if managed "$app/native/adapter.mjs"; then
+  echo 'Upgrading from the 0.6 adapter. Fully quit and reopen all MCP clients, including Codex and Claude Code.'
+  echo 'If you see “Keep the executable beside the native, bridge and board directories”, an old MCP server is still running.'
+fi
 for f in "${retire[@]}"; do verify "$f"; rm -f -- "$f"; done
 mv -fT "$stage/new" "$receipt"
 echo "Registered clients: ${hosts[*]:-none}."

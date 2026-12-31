@@ -10,19 +10,21 @@ case "${1:-help}" in
       echo 'Checkout not found. Run bash setup.sh from your trusted Orchestrino checkout.' >&2; exit 1
     fi
     cd -- "$src"
-    if [[ $action == update && $# == 0 ]]; then
-      case "$(git remote get-url origin)" in
+    if [[ $action == update ]]; then
+      branch=feature/rust-host
+      case "$(git remote get-url --all origin)" in
         https://github.com/jameslcowan/orchestrino|https://github.com/jameslcowan/orchestrino.git|git@github.com:jameslcowan/orchestrino.git) ;;
         *) echo 'Check the remote and update your checkout manually. Then use orchestrino repair.' >&2; exit 1 ;;
       esac
-      if [[ $(git branch --show-current) != main || -n $(git status --porcelain) ]]; then
-        echo 'Update needs a clean main checkout. Your files were left alone.' >&2; exit 1
+      if [[ $(git rev-parse --show-toplevel) != "$PWD" || $(git branch --show-current) != "$branch" ]] ||
+         ! changes=$(git status --porcelain --untracked-files=normal) || [[ -n $changes ]]; then
+        echo "Update needs a clean $branch checkout. To reinstall your current checkout, use orchestrino repair." >&2; exit 1
       fi
-      git pull --ff-only origin main
+      if (( $# == 0 )); then git pull --ff-only origin "$branch"; fi
     fi
     oc="${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}"
     mode=--bridge
-    if PATH="$HOME/.local/bin:$PATH" command -v opencode >/dev/null && grep -q ' plugins/lead.js$' "$oc/.opencode-neon-files" 2>/dev/null; then mode=--opencode; fi
+    if grep -q ' plugins/lead.js$' "$oc/.opencode-neon-files" 2>/dev/null; then mode=--opencode; fi
     exec bash setup.sh "$mode" "$@" ;;
 esac
 if [[ ! -x $app/orchestrino || -L $app/orchestrino ]]; then
