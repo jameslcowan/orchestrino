@@ -87,7 +87,7 @@ pub fn asset(path: &str) -> Option<Reply> {
         "docs/assets",
         "font/woff2",
         "inter.woff2",
-        "source-serif-4.woff2"
+        "newsreader.woff2"
     );
     assets!(
         "docs/assets",
