@@ -76,6 +76,8 @@ OpenCode's `/lead status` explains the last Auto choice and lists current limits
 
 ## Usage and limits
 
+The [Google AI Ultra pilot](https://aistudio.google.com/docs/google-ai-plan-in-other-apps) for eligible third-party apps is scheduled through January 9, 2027. Check eligibility before using Neon. Antigravity has a separate allowance.
+
 | In the terminal | What opens |
 |---|---|
 | “Show my providers” | `/connect` account management |
