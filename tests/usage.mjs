@@ -75,3 +75,15 @@ test("missing executables, malformed JSON and silent servers degrade independent
   assert.match(output, /Codex\s+unknown/)
   assert.match(output, /Grok\s+unknown/)
 })
+
+test("incomplete quota read fills missing plans without overwriting good data", t => {
+  const output = run(t, {
+    opencode: 'const read = process.argv[4] || "";' +
+      'const w = left => [{period:"monthly",source:"Test",left,reset:1893456000000}];' +
+      'if (read.includes(".lead.")) console.log(JSON.stringify({output:{neon:w(78),grok:[],copilot:[]}}));' +
+      'if (read.includes(".bridge.")) console.log(JSON.stringify({output:{neon:w(99),grok:w(45),copilot:w(65)}}));',
+  })
+  assert.match(output, /Neon monthly\s+78% left/)
+  assert.match(output, /Grok monthly\s+45% left/)
+  assert.match(output, /Copilot monthly\s+65% left/)
+})

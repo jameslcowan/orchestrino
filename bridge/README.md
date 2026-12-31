@@ -1,8 +1,15 @@
 # Orchestrino bridge
 
-Use Linux with Node 22+, Bash and GNU coreutils. OpenCode 2.6.7 is required for model teams and the OpenCode worker. Connect those subscriptions through `/connect`. For Claude, sign in to Claude Code and select **Claude Agent** in OpenCode.
+From a Linux checkout with Node 22+, Bash and GNU coreutils, run `bash setup.sh --dry-run` to see planned changes. Run `bash setup.sh` to install a private snapshot, register Codex and Claude Code when present, and check local sign-ins. For another MCP host, use the printed stdio command. The launcher lives at `~/.local/bin/orchestrino`. Add that directory to your PATH if needed.
 
-Run `bash bridge/install.sh` from the checkout. It registers the server and skill for installed Codex and Claude Code clients. Restart those clients or register the printed stdio command in another MCP host. Reinstall after adding OpenCode for its guarded worker. No npm packages required.
+### First review
+
+Restart your client and say “Walk me through Orchestrino setup.” In the terminal, `orchestrino setup` offers a choice of verified reviewers. One is enough. The sample contains only a synthetic booking question. Previewing checks account metadata and starts no worker. Running the sample sends it to the chosen service and consumes plan allowance. Your host conversation can use its own quota.
+
+- `orchestrino doctor` checks managed files, registrations and native connections.
+- `orchestrino connect` lists sign-in options. For example, `orchestrino connect grok` offers Grok Build's own sign-in. No keys or tokens belong in chat.
+- `orchestrino repair` repeats installation from your local checkout after an interruption or a new CLI install. `orchestrino update` fast-forwards a clean main checkout from the official origin and reapplies it. Both accept `--dry-run` to inspect local changes without fetching. Modified files are preserved.
+- On OpenCode 2.6.7, `bash setup.sh --opencode` adds the lead plugin. Use `/orchestrino-setup` in the TUI. Use `/connect` for model teams. The OpenCode worker and model teams require OpenCode. Other native workers do not.
 
 ## Native swarm
 
@@ -14,7 +21,7 @@ Your current MCP client leads. Claude Code (Opus) and OpenCode (Neon) are the de
 
 > Use every harness except Copilot to check this change.
 
-Run `node bridge/index.mjs harnesses` to check sign-ins. Named teams require every member. “All available” lists skipped clients and runs the rest. These choices are separate from saved model teams. Two CLIs can share one provider quota.
+Run `orchestrino harnesses` to check sign-ins. Named teams require every member. “All available” lists skipped clients and runs the rest. These choices are separate from saved model teams. Two CLIs can share one provider quota.
 
 | CLI | Required connection |
 | --- | --- |
@@ -44,7 +51,7 @@ Use your usual dictation shortcut. The client receives text and may ask for tool
 
 Name participants immediately after **swarm** or **arena**. **All five** means five parallel workers, followed by a fresh lead session. The lead subscription is used twice. Include “without the lead” to use the previous four-worker behavior. The default panel remains GPT, Claude and Grok unless you change it. The chat client stays in charge of edits.
 
-Use [team settings](../ROUTING.md#teams) for permanent choices. Say “Show my teams” or run `node bridge/index.mjs team list`. Use `orchestrino_team` only for explicit settings requests, and `orchestrino_run` for a single workflow. Restart clients after upgrading the bridge to refresh tool discovery.
+Use [team settings](../ROUTING.md#teams) for permanent choices. Say “Show my teams” or run `orchestrino team list`. Use `orchestrino_team` only for explicit settings requests, and `orchestrino_run` for a single workflow. Restart clients after upgrading the bridge to refresh tool discovery.
 
 ## What leaves your machine
 
@@ -54,7 +61,7 @@ The bridge checks sign-in types, model IDs and provider settings before dispatch
 
 ## Maintenance
 
-- Check sign-ins with `node bridge/index.mjs status` or `/orchestrino-check` in OpenCode. Each blocked route gets a reason and a corrective action. Preview the lead, workers and reasons with `node bridge/index.mjs preview "Run an arena with all five to compare A and B"`.
+- Check sign-ins with `orchestrino status` or `/orchestrino-check` in OpenCode. Each blocked route gets a reason and a corrective action. Preview the lead, workers and reasons with `orchestrino preview "Run an arena with all five to compare A and B"`.
 - If a route is blocked, check sign-ins, API-key environment variables, custom endpoints and compaction models. New OpenCode provider formats may need a guard update.
 - If Codex times out, set `tool_timeout_sec = 360` under `[mcp_servers.orchestrino]` in its user config. Headless clients must allow MCP requests through their approval policy.
-- Rerun the installer after updates. Remove with `bash bridge/install.sh --remove`. Local edits stop the installer for review.
+- Remove the bridge with `bash bridge/install.sh --remove`. Remove the optional OpenCode plugin separately with `bash install.sh --remove` and reload OpenCode. Local edits stop the bridge installer for review.

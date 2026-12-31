@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+app="$HOME/.local/share/orchestrino/app"
+case "${1:-help}" in
+  update|repair)
+    action=$1; shift
+    if [[ $# -gt 1 || ( $# == 1 && $1 != --dry-run ) ]]; then echo "Usage: orchestrino $action [--dry-run]" >&2; exit 2; fi
+    if [[ ! -f $app/.checkout || -L $app/.checkout ]] || ! IFS= read -r src < "$app/.checkout" ||
+       [[ $src != /* || ! -O $src/setup.sh || -L $src/setup.sh ]]; then
+      echo 'Checkout not found. Run bash setup.sh from your trusted Orchestrino checkout.' >&2; exit 1
+    fi
+    cd -- "$src"
+    if [[ $action == update && $# == 0 ]]; then
+      case "$(git remote get-url origin)" in
+        https://github.com/jameslcowan/orchestrino|https://github.com/jameslcowan/orchestrino.git|git@github.com:jameslcowan/orchestrino.git) ;;
+        *) echo 'Check the remote and update your checkout manually. Then use orchestrino repair.' >&2; exit 1 ;;
+      esac
+      if [[ $(git branch --show-current) != main || -n $(git status --porcelain) ]]; then
+        echo 'Update needs a clean main checkout. Your files were left alone.' >&2; exit 1
+      fi
+      git pull --ff-only origin main
+    fi
+    oc="${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}"
+    mode=--bridge
+    if PATH="$HOME/.local/bin:$PATH" command -v opencode >/dev/null && grep -q ' plugins/lead.js$' "$oc/.opencode-neon-files" 2>/dev/null; then mode=--opencode; fi
+    exec bash setup.sh "$mode" "$@" ;;
+  help|--help|-h)
+    echo 'orchestrino setup | doctor | connect [client] | repair | update'
+    echo 'orchestrino harnesses | status | preview "request" | run "request" | team [options]'
+    echo 'Setup checks your clients. A sample review requires explicit approval.'
+    exit ;;
+esac
+exec node "$app/bridge/index.mjs" "$@"

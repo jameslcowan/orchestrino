@@ -38,63 +38,97 @@ function activity() {
 }
 $("more").onclick = () => { expanded = !expanded; activity() }
 function provider({ name, fix, tokens, windows }) {
-  const el = node("section", undefined, "provider")
-  const heading = node("div", undefined, "row")
-  heading.append(agent(name), node("b", count(tokens) + " tokens"))
-  el.append(heading)
-  if (fix) el.append(node("p", fix, "issue"))
+  const el = node("details", undefined, "provider")
+  el.id = "plan-" + name
+  el.open = !!$(el.id)?.open
+  const summary = node("summary")
+  el.append(summary)
   const percent = n => n.toLocaleString(undefined, {maximumFractionDigits:2}) + "%"
-  for (const w of windows) {
-    const title = ({ "5h":"5 hours", "7d":"7 days", monthly:"Monthly", weekly:"Weekly" })[w.period] || w.period || "Plan"
-    const row = node("div", undefined, "row allowance")
-    row.append(node("span", title), node("span", w.left == null ? "Limit unavailable" : percent(w.left) + " left", "left"))
-    el.append(row)
+  const first = windows.find(w => w.expired) ?? windows.reduce((a, w) => (w.left ?? Infinity) < (a?.left ?? Infinity) ? w : a, windows[0])
+  for (const w of [first, ...windows.filter(item => item !== first)]) {
+    const main = w === first
+    const title = ({ "5h":"5 hours", "7d":"7 days", monthly:"Monthly", weekly:"Weekly" })[w?.period] || w?.period || "Plan"
+    const row = node("span", undefined, "row allowance")
+    row.append(main ? agent(name) : node("span", title),
+      node("span", w?.expired ? "Awaiting update" : w?.left == null ? "Unavailable" : percent(w.left) + " left",
+        w?.left == null ? "issue" : "left"))
+    const box = main ? summary : el
+    box.append(row)
+    if (!w) break
     if (w.left != null) {
       const meter = node("progress")
       meter.max = 100
       meter.value = w.left
       meter.setAttribute("aria-label", names[name] + " " + title + " remaining")
-      meter.className = w.left < 15 ? "low" : ""
-      el.append(meter)
+      if (w.left < 15) meter.className = "low"
+      box.append(meter)
     }
-    const reset = node("p", w.reset ? "Resets " + time(w.reset) : "Reset unavailable", "row")
-    if (w.left != null) reset.append(node("span", percent(100 - w.left) + " used"))
-    el.append(reset)
-    if (w.detail) el.append(node("p", w.detail))
+    const reset = w.reset ? (w.expired ? "Reset passed " : "Resets ") + time(w.reset) : "Reset unavailable"
+    box.append(node("span", main ? title + " · " + reset : reset, "reset"))
+    if (w.left != null) el.append(node("p", percent(100 - w.left) + " used" + (w.detail ? " · " + w.detail : "")))
+    else if (w.detail) el.append(node("p", w.detail))
   }
-  if (windows[0]?.source) el.append(node("p", "Source · " + windows[0].source, "source"))
   if (!windows.length) el.append(node("p", "Quota unavailable · " + hints[name], "issue"))
+  if (first?.source) {
+    const direct = ["Codex CLI", "Claude Code", "Grok CLI"].includes(first.source)
+    el.append(node("p", "Source · " + first.source + (direct ? "" : " via OpenCode"), "source"))
+  }
+  el.append(node("p", "OpenCode · " + count(tokens) + " tokens in 7 days", "source"))
+  if (fix) el.append(node("p", "OpenCode · " + fix, "issue"))
   return el
 }
+
+const minute = 60000
+let attempted = 0, expiry
+function displayPlans(plans) {
+  // A reset invalidates the last balance, even when the server is offline.
+  clearTimeout(expiry)
+  const now = Date.now()
+  let next = Infinity
+  for (const { windows } of plans) for (const w of windows) {
+    if (!w.reset) continue
+    if (w.reset <= now) Object.assign(w, { left: null, detail: "", expired: true })
+    else next = Math.min(next, w.reset)
+  }
+  if (next < Infinity) expiry = setTimeout(() => displayPlans(plans), Math.min(next - now, 86400000))
+  const reporting = plans.filter(s => s.windows.length && s.windows.every(w => w.left != null && w.reset)).length
+  $("coverage").textContent = reporting + " of " + plans.length + " with limits and resets"
+  const focused = document.activeElement?.closest(".provider")?.id
+  $("providers").replaceChildren(...plans.map(provider))
+  if (focused) $(focused)?.querySelector("summary").focus({ preventScroll:true })
+}
+
 async function refresh() {
-  $("refresh").disabled = true
+  if ($("usage-refresh").disabled) return
+  attempted = Date.now()
+  $("refresh").disabled = $("usage-refresh").disabled = true
+  $("usage-refresh").textContent = "Checking…"
   $("checked").textContent = "Checking activity…"
   try {
     const data = await api("/overview")
     sessions = data.sessions
     activity()
-    const verified = data.subscriptions.filter(s => s.fix === "").length
-    const checks = data.subscriptions.some(s => s.fix === null) ? "Sign-in check unavailable · run bridge status" :
-      verified === 5 ? "All five sign-ins verified" : verified + " of 5 sign-ins verified"
-    const reporting = data.subscriptions.filter(s => s.windows.some(w => w.left != null && w.reset)).length
-    $("summary").replaceChildren(node("strong", reporting + " of " + data.subscriptions.length + " plans"),
-      node("span", "reporting allowance and reset time"),
-      node("p", checks, verified === 5 ? "ok" : "issue"))
+    const plans = data.subscriptions
+    const verified = plans.filter(s => s.fix === "").length
+    $("checks").textContent = plans.some(s => s.fix === null) ? "OpenCode sign-in check unavailable." :
+      "OpenCode · " + verified + " of " + plans.length + " sign-ins verified"
     $("totals").textContent = "OpenCode · last 7 days · " + count(data.tokens) + " tokens · " + count(data.steps) + " steps"
-    $("providers").replaceChildren(...data.subscriptions.map(provider))
+    displayPlans(plans)
     checkedAt = data.checked
-    $("checked").textContent = "Usage " + new Date(data.checked).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})
+    $("usage-time").textContent = "Checked " + time(checkedAt)
+    $("usage-warning").textContent = ""
+    $("checked").textContent = "Usage " + new Date(checkedAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})
   } catch {
-    $("checked").textContent = "Usage unavailable"
-    $("summary").replaceChildren(node("span", "Cannot refresh usage. Check the host and try again."))
-    $("providers").replaceChildren()
-    $("totals").textContent = ""
-    checkedAt = 0
+    $("checked").textContent = checkedAt ? "Usage out of date" : "Usage unavailable"
+    if (!checkedAt) $("usage-time").textContent = "Usage unavailable"
+    $("usage-warning").textContent = checkedAt ? "Refresh failed. Showing the previous reading." : "Check the host and try again."
+  } finally {
+    $("refresh").disabled = $("usage-refresh").disabled = false
+    $("usage-refresh").textContent = "Refresh"
   }
-  finally { $("refresh").disabled = false }
 }
 
-// Keep usage and sign-in checks on demand. The sync loop reads only board state.
+// Usage snapshots stay in memory. The three-second board sync only reads task state.
 const main = document.querySelector("main"), editor = $("editor"), detail = $("detail")
 const aliases = Object.keys(names)
 const flow = c => c.flow === "arena" ? "Arena" : "Swarm"
@@ -568,6 +602,10 @@ function render() {
 }
 
 function followLink() {
+  if (location.hash === "#usage") {
+    if (matchMedia("(max-width:1100px)").matches) window.scrollTo(0, 0)
+    return refreshOnReturn()
+  }
   const report = new URLSearchParams(location.hash.slice(1)).get("native")
   if (report && state) return openNative(report)
   const id = new URLSearchParams(location.hash.slice(1)).get("run")
@@ -593,9 +631,7 @@ async function sync() {
       $("scope").textContent = state.host ? "Host workspace" : "Paired device"
       $("import").hidden = !legacyCards().length
       main.hidden = false
-      refresh().then(() => {
-        if (location.hash === "#usage") $("usage").scrollIntoView()
-      })
+      refresh()
       startNotifications($("alerts"), api)
       followLink()
     }
@@ -633,15 +669,30 @@ async function sync() {
   } finally { if (syncing === token) syncing = null }
 }
 $("refresh").onclick = () => { if (state) refresh(); sync() }
+$("usage-refresh").onclick = refresh
 window.addEventListener("hashchange", followLink)
 function poll() { if (!document.hidden && !syncing && !busy && $("gate").hidden) sync() }
 function refreshOnReturn() {
-  if (state && !document.hidden && !$("refresh").disabled && Date.now() - checkedAt > 60000) refresh()
+  if (!state || document.hidden || detail.open || editor.open || Date.now() - attempted < minute) return
+  const rect = $("usage").getBoundingClientRect()
+  if (rect.bottom > 0 && rect.top < innerHeight) refresh()
 }
+const auto = $("automatic")
+const autoKey = "orchestrino.autoUsage"
+try { auto.checked = localStorage.getItem(autoKey) === "true" } catch {}
+auto.onchange = () => {
+  try { localStorage.setItem(autoKey, String(auto.checked)) } catch {}
+  if (auto.checked) refreshOnReturn()
+}
+setInterval(() => {
+  if (!state || document.hidden) return
+  if (checkedAt && Date.now() - checkedAt > 2 * minute && !$("usage-warning").textContent)
+    $("usage-warning").textContent = "Older reading. Refresh to check current limits."
+  if (auto.checked) refreshOnReturn()
+}, 5000)
 document.addEventListener("visibilitychange", () => { poll(); refreshOnReturn() })
-document.querySelector('a[href="#usage"]').addEventListener("click", refreshOnReturn)
 setInterval(poll, 3000)
 if (params.has("pair")) {
-  history.replaceState(null, "", "/")
+  history.replaceState(null, "", params.get("view") === "usage" ? "/#usage" : "/")
   pairScreen()
 } else sync()

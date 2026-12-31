@@ -2,9 +2,11 @@
 
 ## Installation
 
-Run `bash install.sh --lead` from the checkout, then `opencode reload`. Add `--claude-search` to use [Claude for global web search](https://opencode.ai/docs/websearch/#claude-agent). Omit `--lead` for the six fixed-Neon Markdown workflows.
+Run `bash setup.sh` for the CLI and bridge. Include `--opencode` for the switchable OpenCode lead plugin. Use `--bridge` to skip the lead plugin. When OpenCode is present, the bridge installs its guarded worker and reloads the configuration. Restart your client, then say “Walk me through Orchestrino setup.” OpenCode also accepts `/orchestrino-setup` in the terminal. Skip the example to finish without a worker call.
 
-To upgrade from OpenCode Neon or change modes, run `bash install.sh --remove` before reinstalling. The installer preserves edited files. Resolve any reported conflicts, then run the install and reload commands above.
+For the standalone OpenCode plugin, run `bash install.sh --lead` and `opencode reload`. Add `--claude-search` for [Claude web search](https://opencode.ai/docs/websearch/#claude-agent). Omit `--lead` for six fixed-Neon Markdown workflows. The first-review dialog needs the bridge.
+
+Repeat the same installation to resume or upgrade. Unmodified managed files update in place. Inspect conflicts before changing modes. For a deliberate mode change run `bash install.sh --remove` first. The installer preserves edited files.
 
 ## Accounts and leads
 
@@ -64,7 +66,7 @@ All five includes a separate worker on the lead subscription. This can use more 
 
 Preview in Claude Code or Codex by saying “Preview an arena with all five minus Grok to compare layouts.” In OpenCode use `/team preview arena with all five minus Grok to compare layouts`. The preview explains the lead choice, worker list and exclusions without launching workers. Your chat client may still use its own quota.
 
-OpenCode's `/lead status` explains the last Auto choice and lists current limits on eligibility, including cooldowns and manual-only models. The bridge checks the selected subscriptions and stops on a blocked route. Run `/orchestrino-check` in OpenCode with the bridge installed, or `node bridge/index.mjs status` from the checkout, for a fix per blocked subscription. These checks cannot predict remaining quota.
+OpenCode's `/lead status` explains the last Auto choice and lists current limits on eligibility, including cooldowns and manual-only models. The bridge checks the selected subscriptions and stops on a blocked route. Run `/orchestrino-check` in OpenCode with the bridge installed, or `orchestrino status` from the checkout, for a fix per blocked subscription. These checks cannot predict remaining quota.
 
 ## Workflows
 
@@ -95,11 +97,14 @@ Auto checks the model catalog and login metadata. Displayed quotas do not contro
 
 ## Local work board
 
+Use **Usage & resets** or add `#usage` to your paired board address. Each plan shows its lowest reported remaining allowance and local reset time. Tap it for other windows, source and OpenCode activity. Refresh manually or enable minute updates while the view is visible. Missing balances stay unknown and past resets need a fresh reading. The public demo uses fictional data.
+
+
 The board is optional. Both the server and the guarded runner run on your Linux host. A browser can track work and receive results without installing a coding client. Keep the host awake and connected.
 
 ### Start on the host
 
-Use Node 22.13+ with npm. Install the [bridge](bridge/README.md) for launches. Check the five subscription routes with `node bridge/index.mjs status` or `/orchestrino-check` in OpenCode.
+Use Node 22.13+ with npm. Install the [bridge](bridge/README.md) for launches. Check the five subscription routes with `orchestrino status` or `/orchestrino-check` in OpenCode.
 
 ```sh
 npm ci --prefix board --ignore-scripts

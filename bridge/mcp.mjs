@@ -2,9 +2,9 @@ import { createInterface } from "node:readline"
 
 const legacy = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 const modern = "2026-07-28"
-const serverInfo = { name: "orchestrino", version: "0.4.0" }
+const serverInfo = { name: "orchestrino", version: "0.5.0" }
 const capabilities = { tools: {} }
-const instructions = "When the user asks for a swarm or arena, including by voice, call orchestrino_run once. Preserve exclusions, presets and the requested lead. All five includes a separate worker for the lead. For explicit team settings use orchestrino_team. Never forward chat history, shared messages or secrets. Never retry automatically."
+const instructions = "For 'Walk me through Orchestrino setup', call orchestrino_status with walkthrough=true. Preview only. Wait for explicit approval before running the exact sample once, with no files or context. For swarms and arenas, call orchestrino_run once. Preserve exclusions, presets and the lead. All five includes a separate lead worker. Use orchestrino_team for explicit settings. Never send history or secrets. Never retry automatically."
 const tools = [
   {
     name: "orchestrino_run",
@@ -28,8 +28,8 @@ const tools = [
   },
   {
     name: "orchestrino_status",
-    description: "Check five subscription routes or set native=true to discover eligible local harnesses, without model calls.",
-    inputSchema: { type: "object", properties: { native: { type: "boolean" } }, additionalProperties: false },
+    description: "Use walkthrough=true for guided Orchestrino setup and a one-worker sample preview. Show the preview and wait for explicit approval before running the sample. Otherwise check five subscription routes or set native=true for local harnesses. No worker calls.",
+    inputSchema: { type: "object", properties: { native: { type: "boolean" }, walkthrough: { type: "boolean" } }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {

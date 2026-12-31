@@ -117,13 +117,19 @@ async function grokWindows() {
 // Both installers expose the same read-only method. A server callback obtains
 // account data, the client receives percentages and reset times only.
 async function connectedPlans() {
+  const plans = { neon: [], grok: [], copilot: [] }
   for (const plugin of ["lead", "bridge"]) {
     const url = "/api/rpc/orchestrino." + plugin + ".limits/read"
-    const reply = await readJson("opencode", ["api", "POST", url, "--data", '{"input":{}}'], 10000)
+    const reply = await readJson("opencode", ["api", "POST", url, "--data", '{"input":{}}'], 7500)
     const limits = reply?.output
-    if (limits && ["neon", "grok", "copilot"].every(id => Array.isArray(limits[id]))) return limits
+    if (!limits) continue
+    // A cold plugin can return empty arrays before logins finish loading.
+    // Keep good readings and fill only gaps from the other local plugin.
+    for (const id of Object.keys(plans))
+      if (!plans[id].length && Array.isArray(limits[id])) plans[id] = limits[id]
+    if (Object.values(plans).every(rows => rows.length)) break
   }
-  return { neon: [], grok: [], copilot: [] }
+  return plans
 }
 
 export async function usageData() {

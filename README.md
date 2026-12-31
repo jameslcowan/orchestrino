@@ -1,44 +1,38 @@
 # Orchestrino
 
-Coordinate **Neon, GPT, Claude, Grok and Copilot** from OpenCode, Claude Code or Codex. [Replay a real run](https://jameslcowan.github.io/orchestrino/#replay).
+Ask your coding agents for a second opinion, divide a task or compare proposals. Use the subscriptions you already have.
 
-- **Swarm** divides a task among workers. The lead combines their answers.
-- **Native swarm** runs your chosen CLIs in parallel. Your current client applies and tests the changes.
-- **Arena** compares independent proposals and picks a winner or tie.
+[Try the walkthrough](https://jameslcowan.github.io/orchestrino/#walkthrough) · [See the phone view](https://jameslcowan.github.io/orchestrino/#usage) · [Replay an arena](https://jameslcowan.github.io/orchestrino/#replay)
 
-> Have Neon lead a swarm with all five minus Grok to fix the parser.
+## Start with one client
 
-> Run a native swarm to fix the parser. Claude Code, propose the patch. OpenCode, find a regression test.
-
-> Run a native swarm with all available harnesses minus Copilot to review the diff.
-
-[Six built-in CLIs and custom adapters](bridge/README.md#native-swarm) · Check availability with `node bridge/index.mjs harnesses`.
-
-“All five” includes a separate worker on the lead subscription. Say “without the lead” to omit that worker. [Save teams and switch defaults](ROUTING.md#teams).
-
-## Setup
-
-Sign in to the CLIs you use. For model teams, connect subscriptions in OpenCode with `/connect`.
+Linux · Node 22+ · Bash · GNU coreutils
 
 ```sh
 git clone https://github.com/jameslcowan/orchestrino.git
 cd orchestrino
+bash setup.sh
 ```
 
-**Claude Code, Codex or another MCP host** · Run `bash bridge/install.sh` on Linux with Node 22+. Restart registered clients or use the printed stdio command. No API-key fallback. Plan limits and overages still apply. [Bridge guide](bridge/README.md)
+Restart Codex or Claude Code and say **“Walk me through Orchestrino setup.”** You can also run `orchestrino setup` in a terminal. Preview a sample with one verified client. Running it takes explicit approval and uses plan allowance.
 
-**OpenCode** · Run `bash install.sh --lead`, then `opencode reload`. Try `/lead auto` or `/lead status`. [All six workflows](ROUTING.md#workflows)
+For the OpenCode terminal, use `bash setup.sh --opencode`, then `/orchestrino-setup`. The installer selects this path automatically when OpenCode is present without Codex or Claude Code. Use `--dry-run` to inspect installation changes.
 
-**Usage** · Say “Show my usage” in OpenCode, run `/limits` or open the board. Check remaining quotas and reset times for all five plans. [Sources and limits](ROUTING.md#usage-and-limits)
+## Say it or type it
 
-## Run from your phone
+- **Native swarm** · “Run a native swarm with Claude Code and Grok Build to review this diff.”
+- **Swarm** · “Have Neon lead a swarm with GPT and Claude to fix the tests.”
+- **Arena** · “Preview an arena with all five to compare two designs.”
 
-The optional board syncs tasks and recovers native worker replies, including partial results. Dictate a task, choose workers, watch progress and review results. Pair over Tailscale and opt into review alerts.
+Native workers use their own CLIs. Model teams use OpenCode connections. The bridge refuses API-key fallback. Plan limits and provider overages still apply.
+
+## Manage
 
 ```sh
-# After installing the bridge, with Node 22.13+
-npm ci --prefix board --ignore-scripts
-node board/server.mjs --runner
+orchestrino doctor     # Check installation and sign-ins
+orchestrino connect    # Choose a provider to sign in
+orchestrino repair     # Reapply the local checkout
+orchestrino update     # Fast-forward a clean main checkout and reinstall
 ```
 
-Open the single-use link printed on your host. Approval marks a proposal accepted. Your coding client handles edits and tests. [Phone setup and privacy](ROUTING.md#local-work-board) · [Interactive example](https://jameslcowan.github.io/orchestrino/#board)
+[Six CLIs and custom adapters](bridge/README.md#native-swarm) · [Teams and leads](ROUTING.md#teams) · [Usage and resets](ROUTING.md#usage-and-limits) · [Private board and phone pairing](ROUTING.md#local-work-board)

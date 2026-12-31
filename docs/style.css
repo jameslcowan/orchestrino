@@ -96,13 +96,26 @@ summary b{font-size:12px;background:var(--soft);color:var(--blue);padding:2px 7p
 #board .wrap{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%}
 #board h2{max-width:10em;text-wrap:balance}
 #board .sub{margin:17px 0;max-width:27em}
-#board a{display:inline-block;margin-top:9px}
+#board a{display:block;width:fit-content;padding:10px 0}
 .phone{position:relative;isolation:isolate;justify-self:center;width:min(100%,332px);border-radius:39px;letter-spacing:-.025em}
 .phone:before{content:"";position:absolute;z-index:-2;width:min(850px,60vw);aspect-ratio:3/2;left:50%;top:50%;transform:translate(-35%,-50%) rotate(9deg);background:url(assets/score.svg) center/contain no-repeat;pointer-events:none}
 .phone:after{content:"";position:absolute;z-index:-1;inset:0;border:7px solid var(--ink);border-radius:inherit;background:white;box-shadow:0 18px 32px #18183016}
 .phone-top,.screen li,.screen label,.workers,.decision{display:flex;align-items:center;gap:7px}
 .phone-top{margin:0 7px;padding:27px 19px 18px;border-bottom:1px solid var(--line);font-size:18px;letter-spacing:-.052em;font-weight:750}
 .phone-top small{margin-left:auto;font-size:13px;font-weight:630;letter-spacing:-.01em;color:var(--blue)}
+.phone .switch{margin:14px auto 0}
+.phone .switch button{font-size:14px;padding-inline:14px;min-height:44px}
+#plan-demo{margin:18px 26px 0}
+#plan-demo h3{font-size:23px;line-height:1.15;letter-spacing:-.05em}
+#plan-demo .caption{margin:4px 0 10px}
+#plan-demo ul{list-style:none;padding:0}
+#plan-demo li{display:grid;grid-template-columns:19px auto 1fr;align-items:center;gap:3px 8px;padding:5px 0;font-size:15px;font-weight:620}
+#plan-demo img{width:19px;height:19px}
+#plan-demo b{justify-self:end;font-size:13px;color:var(--blue)}
+#plan-demo small,#plan-demo progress{grid-column:1/-1}
+#plan-demo small{color:var(--muted);font-weight:480;font-size:13px}
+#plan-demo progress{display:block;width:100%;height:10px;accent-color:var(--blue)}
+#plan-demo progress.low{accent-color:#aa411a}
 .screen{margin:22px 27px 0;min-height:313px;display:flex;flex-direction:column;gap:15px}
 .screen h3{font-size:25px;line-height:1.15;letter-spacing:-.05em}
 .screen h3:focus{outline:none}
@@ -124,20 +137,38 @@ summary b{font-size:12px;background:var(--soft);color:var(--blue);padding:2px 7p
 .decision .button{flex:1}
 .phone>.caption{margin:14px 0 0;text-align:center;padding-bottom:28px}
 #install{border-block:1px solid var(--line)}
-#install .wrap{display:grid;grid-template-columns:4fr 5fr;gap:9%}
+#install .wrap{display:grid;grid-template-columns:1.15fr 1fr;gap:6%;align-items:start}
 #install .sub{margin-bottom:24px}
 .commands{min-width:0}
 .commands article>p{margin:20px 0;color:var(--muted)}
 .commands h3{margin:18px 0}
 .switch:not([hidden])~article h3{display:none}
-.snippet{padding:22px 24px;background:#191a22;color:white;border-radius:14px}
+.snippet{margin-top:14px;padding:22px 24px;background:#191a22;color:white;border-radius:14px}
 pre,code,samp{font: .9em/1.7 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap}
-pre code{font-size:1em}
+pre code{font-size:1em;word-break:break-all}
 .copy{margin-top:15px;gap:7px;padding:6px 10px;border:1px solid #ffffff55;border-radius:6px;font-size:14px}
 .copy:hover{background:#ffffff22}
+.try summary{min-height:44px}
 .try summary:after{margin-left:0}
-.try p,.try samp{display:block;margin:10px 0}
-.try samp{padding:13px;background:var(--soft);border-radius:8px}
+.try p{margin:10px 0}
+.try dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:15px}
+.try dd{margin:0;color:var(--muted)}
+#walkthrough{align-self:center;background:white;border:1px solid var(--line);border-radius:18px;padding:clamp(20px,3.1vw,40px);min-width:0}
+.walk-top{display:flex;align-items:center;gap:8px;font-weight:680;letter-spacing:-.035em;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.walk-top span{margin-left:auto;font-size:14px;color:var(--blue)}
+.walk-stage{display:flex;flex-direction:column;gap:16px;min-height:324px;padding-top:24px}
+.walk-stage h3{font-size:clamp(24px,2.5vw,32px);line-height:1.12;letter-spacing:-.05em}
+.walk-stage h3:focus{outline:none}
+.walk-stage label{margin-bottom:-10px;font-size:15px;font-weight:600}
+.walk-stage select{font:inherit;color:inherit;background:var(--paper);border:1px solid #a4a5a9;border-radius:8px;padding:12px;min-height:48px;max-width:100%;cursor:pointer}
+.walk-stage select:focus-visible{outline:3px solid #be4c00;outline-offset:3px}
+.walk-stage p{color:var(--muted);letter-spacing:-.015em}
+.walk-stage blockquote{font-size:19px;margin:0;letter-spacing:-.02em;line-height:1.4}
+.walk-stage code{background:var(--soft);padding:12px;border-radius:8px;font-size:14px}
+.walk-stage .decision{gap:10px;flex-wrap:wrap}
+.walk-stage .button{min-height:47px;padding-inline:16px;font-size:16px;flex:auto}
+#walkthrough>.caption{text-align:center}
+#route{color:var(--blue);font-size:15px;font-weight:600}
 footer{padding-block:37px;gap:30px;font-size:15px}
 footer .brand{margin-right:auto;font-size:21px;letter-spacing:-1px}
 @media(max-width:1100px){
@@ -149,7 +180,7 @@ footer .brand{margin-right:auto;font-size:21px;letter-spacing:-1px}
   .pitch p{max-width:42vw}
   h1{font-size:7vw}
   .art{right:-10%;width:69%}
-  #install .wrap{grid-template-columns:3fr 5fr;gap:6%}
+  #install .wrap{grid-template-columns:1fr 1fr;gap:5%}
 }
 @media(max-width:890px){
   header{gap:20px}
@@ -207,7 +238,8 @@ footer .brand{margin-right:auto;font-size:21px;letter-spacing:-1px}
   #board .sub{max-width:100%}
   .phone:before{width:185%;transform:translate(-50%,-50%) rotate(9deg)}
   .snippet{padding:18px}
-  .commands .switch button{padding-inline:13px}
+  .commands .switch button{padding-inline:13px;min-height:44px}
+  .commands .copy{min-height:44px}
   .commands article>p{font-size:15px}
   footer{gap:17px;font-size:13px}
   footer .brand{font-size:18px}
@@ -252,6 +284,10 @@ footer .brand{margin-right:auto;font-size:21px;letter-spacing:-1px}
   .providers li,.providers li:first-child,.providers li:nth-child(4){font-size:14px}
   .transport>span:not(.time){display:none}
   .commands .switch button{padding-inline:8px;font-size:13px}
+  .try dl{grid-template-columns:1fr;gap:4px}
+  .try dd{margin-bottom:6px}
+  .walk-stage .button{padding-inline:9px;font-size:15px}
+  .phone .switch button{padding-inline:10px}
 }
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}

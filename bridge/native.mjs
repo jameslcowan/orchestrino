@@ -46,7 +46,7 @@ async function select(plan, signal, directory, overrides, cleanup) {
     const result = checks[i]
     if (result.status === "fulfilled") eligible.push(w)
     else if (!all) throw result.reason
-    else skipped.push(w.name + " · " + result.reason.message)
+    else skipped.push({ id: w.id, name: w.name, reason: result.reason.message })
   }
   return { eligible, skipped }
 }
@@ -64,7 +64,8 @@ export async function nativeSwarm(plan, options, signal, overrides) {
   try {
     const inputs = stage(directory, files)
     const { eligible, skipped } = await select(plan, signal, directory, overrides, cleanup)
-    const note = skipped.length ? "\nUnavailable · " + skipped.join("\nUnavailable · ") : ""
+    if (inventory === "inspect") return { ready: eligible.map(w => w.id), blocked: skipped }
+    const note = skipped.map(w => "\nUnavailable · " + w.name + " · " + w.reason).join("")
     const roster = eligible.map(w => w.name).join(" + ")
     if (inventory) return "Available native harnesses · " + (roster || "none") + note
     if (!eligible.length) throw Error("No verified harness available. No calls made." + note)

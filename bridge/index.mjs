@@ -7,10 +7,13 @@ import { teamCommand } from "../core/preferences.mjs"
 import { plan, runTeam } from "./team.mjs"
 import { preflight, run } from "./opencode.mjs"
 import { nativePlan, nativeSwarm } from "./native.mjs"
+import { onboarding } from "./onboarding.mjs"
 
 process.env.PATH = [join(homedir(), ".local", "bin"), process.env.PATH, join(homedir(), ".grok", "bin")].filter(Boolean).join(delimiter)
 
 async function handle(name, args, signal) {
+  if (name === "orchestrino_status" && args.walkthrough)
+    return onboarding("walkthrough", [], signal)
   if (name === "orchestrino_status" && args.native)
     return nativeSwarm({ chosen: "all" }, { inventory: true }, signal)
   if (name === "orchestrino_team") {
@@ -38,19 +41,21 @@ async function handle(name, args, signal) {
 
 const [command, ...text] = process.argv.slice(2)
 if (command === "mcp") serve(handle)
-else if (["status", "harnesses", "preview", "run", "team"].includes(command)) {
+else if (["status", "harnesses", "preview", "run", "team", "setup", "doctor", "connect"].includes(command)) {
   try {
     const name = { status: "orchestrino_status", harnesses: "orchestrino_status", team: "orchestrino_team" }[command] || "orchestrino_run"
     if (command === "team") text.unshift("/team")
     const stop = new AbortController()
-    process.once("SIGINT", () => stop.abort())
-    process.once("SIGTERM", () => stop.abort())
-    console.log(await handle(name, { request: text.join(" "), dryRun: command === "preview", native: command === "harnesses" }, stop.signal))
+    for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(name, () => stop.abort())
+    const result = ["setup", "doctor", "connect"].includes(command)
+      ? await onboarding(command, text, stop.signal)
+      : await handle(name, { request: text.join(" "), dryRun: command === "preview", native: command === "harnesses" }, stop.signal)
+    if (result) console.log(result)
   } catch (err) {
     console.error(err.message)
     process.exitCode = 1
   }
 } else {
-  console.error('Usage: node bridge/index.mjs mcp | team [options] | status | harnesses | preview "request" | run "request"')
+  console.error('Usage: node bridge/index.mjs setup | doctor | connect [client] | mcp | team [options] | status | harnesses | preview "request" | run "request"')
   process.exitCode = 2
 }

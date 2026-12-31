@@ -5,7 +5,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export OPENCODE_CONFIG_DIR="$tmp/test config"
 cfg=$OPENCODE_CONFIG_DIR
-
+bash install.sh --lead --dry-run > "$tmp/plan"
+grep -Fq "$cfg" "$tmp/plan"
+[[ ! -e "$cfg" ]]
 bash install.sh
 [[ ! -e "$cfg/opencode.jsonc" && ! -e "$cfg/plugins" ]]
 for f in agents/*.md commands/*.md; do cmp "$f" "$cfg/$f"; done
@@ -29,6 +31,7 @@ export OPENCODE_CONFIG_DIR="$tmp/switchable"
 cfg=$OPENCODE_CONFIG_DIR
 bash install.sh --lead --claude-search
 bash install.sh --claude-search --lead
+if bash install.sh 2>/dev/null; then exit 1; fi
 for f in commands/*.md agents/neon-*.md; do
   if grep -q '^model:' "$cfg/$f"; then exit 1; fi
 done
@@ -41,6 +44,19 @@ done
 for f in agents/panel-*.md agents/source-*.md "${plugins[@]}"; do cmp "$f" "$cfg/$f"; done
 expected=(agents/*.md commands/*.md opencode.jsonc "${plugins[@]}")
 [[ $(wc -l < "$cfg/.opencode-neon-files") -eq ${#expected[@]} ]]
+# Simulate the previous release's receipt. A dry run never applies the upgrade.
+echo previous > "$cfg/plugins/lead.js"
+hash=$(sha256sum < "$cfg/plugins/lead.js" | cut -d' ' -f1)
+sed -i "s|^.* plugins/lead.js$|$hash plugins/lead.js|" "$cfg/.opencode-neon-files"
+bash install.sh --lead --dry-run >/dev/null
+[[ $(<"$cfg/plugins/lead.js") == previous ]]
+bash install.sh --lead
+cmp plugins/lead.js "$cfg/plugins/lead.js"
+[[ $(wc -l < "$cfg/.opencode-neon-files") -eq ${#expected[@]} ]]
+echo modified > "$cfg/plugins/lead.js"
+if bash install.sh --lead 2>/dev/null; then exit 1; fi
+grep -q 'modified' "$cfg/plugins/lead.js"
+cp plugins/lead.js "$cfg/plugins/lead.js"
 bash install.sh --remove
 [[ -z $(find "$cfg" -type f -print -quit) ]]
 

@@ -1,9 +1,38 @@
 import { connected, defaults, readRoster, saveRoster } from "./roster.js"
+import { execFile } from "node:child_process"
+import { homedir } from "node:os"
+import { join } from "node:path"
+import { promisify } from "node:util"
+
+// The installed bridge owns the subscription checks and sample. No chat or project text.
+export async function firstReview(dialog, call = async args => {
+  const entry = join(homedir(), ".local/share/orchestrino/app/bridge/index.mjs")
+  const proc = promisify(execFile)("node", [entry, ...args], { cwd: homedir(), timeout: 345000 })
+  proc.child.stdin.end()
+  return (await proc).stdout.trim()
+}) {
+  const title = "Orchestrino · first review"
+  let info
+  try { info = JSON.parse(await call(["setup", "--json"])) }
+  catch { return dialog.alert({title, message: "Install the bridge with bash setup.sh --opencode, then restart OpenCode."}) }
+  if (!info.request) return dialog.alert({title, message:info.message})
+  if (!await dialog.confirm({title, message:info.message + "\n\nSend the sample to " + info.worker + " now?"})) return
+  try {
+    const message = await call(["run",info.request])
+    return dialog.alert({title, message:message + "\n\nNext · /leads for your team or /limits for usage."})
+  } catch {
+    return dialog.alert({title, message:"The review did not complete. Check orchestrino doctor. No automatic retry."})
+  }
+}
 
 export function registerMenu(ctx) {
   ctx.keymap.layer(() => ({
     mode: "global",
     commands: [{
+      id: "neon.setup", title: "Walk me through Orchestrino setup", group: "Agent",
+      palette: true, slash: { name: "orchestrino-setup" },
+      run: () => firstReview(ctx.ui.dialog),
+    }, {
       id: "neon.limits", title: "Usage and provider resets", group: "Agent",
       palette: true, slash: { name: "limits" },
       async run() {

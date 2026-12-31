@@ -52,11 +52,23 @@
   </section>
  </div>
  <aside id="usage">
-  <div class="row"><h2>Usage &amp; resets</h2><a href="#top">Board ↑</a></div>
-  <div id="summary" aria-live="polite"></div>
-  <p class="hint" id="totals"></p>
+  <div class="row"><h2>Usage &amp; resets</h2><a href="#top">← Board</a></div>
+  <div id="summary">
+    <div class="row">
+      <div role="status">
+        <strong id="usage-time">Checking plans…</strong>
+        <p id="coverage"></p>
+      </div>
+      <button id="usage-refresh">Refresh</button>
+    </div>
+    <label><input type="checkbox" id="automatic">Refresh every minute while visible</label>
+  </div>
+  <p id="usage-warning" class="issue" role="status"></p>
+  <p class="hint">Each plan shows its lowest remaining limit. Select a plan for details and sources.</p>
   <div id="providers"></div>
-  <p class="hint" id="limits">Reset times use this device’s clock. Activity includes cached tokens. Codex and Claude use their own CLI accounts, which may differ from OpenCode.</p>
+  <p class="hint" id="checks"></p>
+  <p class="hint" id="totals"></p>
+  <p class="hint" id="limits">Resets use this device’s time. OpenCode activity includes cached tokens. Two tools may share a plan. Codex and Claude use their own CLI accounts, which may differ from OpenCode.</p>
  </aside>
 </main>
 <dialog id="editor" aria-labelledby="heading">

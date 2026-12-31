@@ -4,16 +4,20 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 die() { echo "$*" >&2; exit 1; }
-[[ $# == 0 || ( $# == 1 && $1 == --remove ) ]] || die 'Usage: bash bridge/install.sh [--remove]'
+export PATH="$HOME/.local/bin:$PATH:$HOME/.grok/bin"
+[[ $# == 0 || ( $# == 1 && ( $1 == --remove || $1 == --dry-run || $1 == --opencode ) ) ]] || die 'Usage: bash bridge/install.sh [--dry-run | --remove | --opencode]'
 for bin in node sha256sum; do command -v "$bin" >/dev/null || die "Missing $bin"; done
 node -e 'if (+process.versions.node.split(".")[0] < 22) process.exit(1)' || die 'Use Node 22+'
 app="$HOME/.local/share/orchestrino/app"
-oc="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+oc=${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-"$HOME/.config"}/opencode}
 entry="$app/bridge/index.mjs"
 receipt="$app/.files"
-src=() dst=() hosts=()
+checkout="$app/.checkout"
+launcher="$HOME/.local/bin/orchestrino"
+src=() dst=() hosts=() missing=()
 add() { src+=("$1"); dst+=("$2"); }
-for f in bridge/{index,team,guard,login,mcp,opencode,native,claude,native-opencode,extra,peers,harnesses,results}.mjs core/{intent,routing,team,preferences}.mjs; do add "$f" "$app/$f"; done
+for f in bridge/{index,team,guard,login,mcp,opencode,native,claude,native-opencode,extra,peers,harnesses,results,onboarding}.mjs core/{intent,routing,team,preferences}.mjs; do add "$f" "$app/$f"; done
+add bridge/orchestrino "$launcher"
 if command -v opencode >/dev/null || { [[ -f $receipt ]] && grep -Fq "$oc/plugins/orchestrino/" "$receipt"; }; then
   for f in quota-{google,grok,copilot,rpc}.mjs; do add "core/$f" "$oc/plugins/core/$f"; done
   for f in guard.mjs login.mjs server.js; do add "bridge/$f" "$oc/plugins/orchestrino/$f"; done
@@ -22,30 +26,42 @@ if command -v opencode >/dev/null || { [[ -f $receipt ]] && grep -Fq "$oc/plugin
 fi
 add bridge/SKILL.md "$HOME/.agents/skills/orchestrino/SKILL.md"
 add bridge/SKILL.md "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/orchestrino/SKILL.md"
-for host in codex claude; do
-  command -v "$host" >/dev/null || continue
-  hosts+=("$host")
-  if config=$("$host" mcp get orchestrino 2>/dev/null); then
-    [[ $config == *"$entry"* && -f $receipt ]] || die "Existing $host registration. Resolve it first."
-  fi
-done
-for f in "$receipt" "${dst[@]}"; do
+for f in "$receipt" "$checkout" "${dst[@]}"; do
   [[ $f == /* ]] || die 'Use absolute configuration directories.'
+  [[ ! -e $f || -f $f ]] || die "Expected a regular file at $f"
   while [[ -n $f && $f != "$HOME" ]]; do
     [[ ! -L $f ]] || die "Unexpected link at $f"
     f=${f%/*}
+    [[ ! -e $f || -d $f ]] || die "Expected a directory at $f"
   done
 done
+[[ ! -f $checkout || -f $receipt ]] || die "Refusing to overwrite $checkout"
 for i in "${!dst[@]}"; do
+  [[ ${1:-} == --remove || -f ${src[i]} ]] || die "Missing ${src[i]}. Use a complete checkout."
   f=${dst[i]}
   [[ -e $f ]] || continue
-  [[ -f $f ]] || die "Expected a regular file at $f"
   if [[ -f $receipt ]]; then
     grep -Fxq -- "$(sha256sum "$f")" "$receipt" || die "Modified file. Inspect $f"
   else
     die "Refusing to take ownership of $f"
   fi
 done
+for host in codex claude; do
+  command -v "$host" >/dev/null || continue
+  hosts+=("$host")
+  [[ ${1:-} != --dry-run ]] || continue
+  if config=$("$host" mcp get orchestrino 2>/dev/null); then
+    [[ $config == *"$entry"* && -f $receipt ]] || die "Existing $host registration. Resolve it first."
+  else
+    missing+=("$host")
+  fi
+done
+if [[ ${1:-} == --dry-run ]]; then
+  echo "Would install ${#dst[@]} files including $app and $launcher."
+  echo "Would check and register missing hosts: ${hosts[*]:-none}."
+  if command -v opencode >/dev/null; then echo "Would install the guard in $oc and reload OpenCode."; fi
+  exit 0
+fi
 if [[ ${1:-} == --remove ]]; then
   [[ -f $receipt ]] || die 'No bridge installation found.'
   for host in "${hosts[@]}"; do
@@ -53,20 +69,43 @@ if [[ ${1:-} == --remove ]]; then
     if [[ $host == codex ]]; then codex mcp remove orchestrino
     else claude mcp remove --scope user orchestrino; fi
   done
-  rm -f -- "${dst[@]}" "$receipt"
+  rm -f -- "${dst[@]}" "$receipt" "$checkout"
   if command -v opencode >/dev/null; then opencode reload; fi
   exit 0
 fi
+if [[ ${1:-} == --opencode ]]; then
+  command -v opencode >/dev/null || die 'Install OpenCode first.'
+  bash install.sh --lead
+fi
+mkdir -p "$app"
+stage=$(mktemp -d "$app/.install.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+pwd -P > "$stage/checkout"
 for i in "${!dst[@]}"; do
-  install -D -m 600 "${src[i]}" "${dst[i]}"
+  install -m 600 "${src[i]}" "$stage/$i"
+  if [[ ${dst[i]} == "$launcher" ]]; then chmod 700 "$stage/$i"; fi
+  hash=$(sha256sum < "$stage/$i")
+  printf '%s  %s\n' "${hash%% *}" "${dst[i]}" >> "$stage/new"
 done
-sha256sum "${dst[@]}" > "$receipt"
-if command -v opencode >/dev/null; then opencode reload; fi
-for host in "${hosts[@]}"; do
-  "$host" mcp get orchestrino &>/dev/null && continue
+# Accept the old and new hashes during replacement so interrupted updates resume.
+if [[ -f $receipt ]]; then cat "$receipt" > "$stage/pending"; fi
+cat "$stage/new" >> "$stage/pending"
+mv -fT "$stage/pending" "$receipt"
+for i in "${!dst[@]}"; do
+  f=${dst[i]}
+  mkdir -p "${f%/*}"
+  mv -fT "$stage/$i" "$f"
+done
+mv -fT "$stage/new" "$receipt"
+mv -fT "$stage/checkout" "$checkout"
+if command -v opencode >/dev/null; then
+  opencode reload || echo 'OpenCode reload failed. Restart OpenCode before using its workers.' >&2
+fi
+for host in "${missing[@]}"; do
   scope=()
   if [[ $host == claude ]]; then scope=(--scope user); fi
   "$host" mcp add "${scope[@]}" orchestrino -- "$(command -v node)" "$entry" mcp
 done
-if command -v opencode >/dev/null; then node "$entry" status; fi
-echo "Restart registered clients. For other stdio MCP hosts, use node \"$entry\" mcp"
+echo "Registered clients: ${hosts[*]:-none}."
+if (( ${#hosts[@]} )); then echo 'Restart registered clients. Say “Walk me through Orchestrino setup.”'; fi
+echo "For other stdio MCP hosts, use node \"$entry\" mcp"

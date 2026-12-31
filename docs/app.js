@@ -77,6 +77,17 @@ byId("watch").addEventListener("click", () => {
 
 // A self-paced example. It never contacts a user's private board.
 const phone = document.querySelector(".phone")
+const task = phone.querySelector('[aria-controls="task-demo"]')
+const plans = phone.querySelector('[aria-controls="plan-demo"]')
+function phoneView() {
+  if (location.hash === "#usage") plans.click()
+  else if (location.hash === "#board") task.click()
+}
+byId("see-usage").hidden = false
+byId("see-usage").onclick = () => plans.click()
+addEventListener("hashchange", phoneView)
+phoneView()
+
 function screen(id) {
   for (const pane of phone.querySelectorAll(".screen")) pane.hidden = pane.id !== id
 }
@@ -101,6 +112,48 @@ for (const button of phone.querySelectorAll("[data-next]")) {
     byId(next).querySelector("h3").focus({preventScroll:true})
   }
 }
+
+// Sample connections only. This page cannot inspect or run a visitor's CLIs.
+const walkthrough = byId("walkthrough")
+const stages = walkthrough.querySelectorAll(".walk-stage")
+function example() {
+  const {host, worker, plan} = byId("clients").selectedOptions[0].dataset
+  const reviewer = worker || host
+  byId("ready").textContent = worker
+    ? host + " leads. " + worker + " reviews the sample using your " + plan + " plan."
+    : "One sign-in is enough. A second " + host + " session reviews the sample on your " + plan + " plan."
+  byId("route").textContent = host + " → " + reviewer + (worker ? "" : " (new session)")
+  byId("reviewer").textContent = reviewer
+  byId("host").textContent = host === "OpenCode" ? "your terminal" : host
+  byId("plan").textContent = plan
+  const request = "a native swarm with " + reviewer + " to review the latest change."
+  byId("phrase").textContent = host === "OpenCode" ? 'orchestrino preview "Run ' + request + '"' : "Preview " + request
+}
+byId("clients").onchange = example
+example()
+for (const button of document.querySelectorAll(".commands .switch button")) {
+  button.addEventListener("click", () => {
+    const plugin = button.getAttribute("aria-controls") === "plugin"
+    const select = byId("clients")
+    if (plugin === (select.selectedOptions[0].dataset.host === "OpenCode")) return
+    select.selectedIndex = plugin ? select.options.length - 1 : 0
+    example()
+    showStep(0)
+  })
+}
+function showStep(index) {
+  stages.forEach((stage, i) => stage.hidden = i !== index)
+  byId("step").textContent = (index + 1) + " of " + stages.length
+}
+for (const button of walkthrough.querySelectorAll("[data-step]")) {
+  button.onclick = () => {
+    const index = +button.dataset.step
+    showStep(index)
+    stages[index].querySelector("h3").focus()
+  }
+}
+walkthrough.hidden = false
+byId("try-demo").hidden = false
 
 for (const button of document.querySelectorAll(".copy")) {
   button.hidden = false

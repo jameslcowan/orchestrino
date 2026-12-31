@@ -36,7 +36,7 @@
       <div class="wrap">
         <div class="pitch">
           <h1 id="intro">Your AI agents,<br>in concert<span>.</span></h1>
-          <p>Bring your AI subscriptions together in Claude Code, Codex, or OpenCode. Pick a lead and let your agents split the work or compare solutions.</p>
+          <p>Bring your AI subscriptions together in Claude Code, Codex or OpenCode. Start with one assistant, then add others to split the work or compare solutions.</p>
           <div class="actions">
             <a class="button primary" href="#install"><svg class="icon"><use href="#prompt"/></svg>Get started</a>
             <a class="button" id="watch" href="#replay"><svg class="icon play"><use href="#triangle"/></svg>Watch replay</a>
@@ -157,13 +157,18 @@
       <div class="wrap block">
         <div>
           <h2 id="board-title">Run a swarm from your phone</h2>
-          <p class="sub">Host the optional board on your laptop or VPS. Pair your phone over Tailscale with a QR code and add the board to your home screen.</p>
-          <p class="sub">Dictate a task with your keyboard’s mic, preview your team and follow each agent’s progress. See how much of each plan is left and when it resets in your time zone. On supported phones, turn on review alerts.</p>
-          <p class="sub">Workers propose changes without editing your files. Approve or reject the plan, then choose what to copy into your coding client.</p>
+          <p class="sub">Host the optional board on your laptop or VPS. Pair your phone over Tailscale with a QR code. Dictate a task, follow the team and review the result before applying changes in your coding client.</p>
+          <p class="sub">Check the remaining allowance and next reset for each of five plans, where reported. Times use your phone’s clock. Two clients can share the same allowance.</p>
+          <a href="#usage" id="see-usage" hidden>Preview usage &amp; resets</a>
           <a href="https://github.com/jameslcowan/orchestrino/blob/main/ROUTING.md#local-work-board">Set up your private board <svg class="icon"><use href="#external"/></svg></a>
         </div>
-        <div class="phone" role="group" aria-label="Mobile board example">
+        <div class="phone" id="usage" role="group" aria-label="Mobile board example">
           <div class="phone-top"><img src="assets/mark.svg" width="23" height="21" alt="">Orchestrino <small>Example</small></div>
+          <div class="switch" role="group" aria-label="Phone demo" hidden>
+            <button aria-controls="task-demo" aria-pressed="true">Swarm</button>
+            <button aria-controls="plan-demo" aria-pressed="false">Usage &amp; resets</button>
+          </div>
+          <div id="task-demo">
           <div class="screen" id="choose" hidden>
             <h3 tabindex="-1">New swarm</h3>
             <p>“How can I edit a task on my phone without losing a newer edit from my laptop?”</p>
@@ -202,58 +207,112 @@
             </div>
             <button class="button" data-next="choose">Restart example</button>
           </div>
-          <p class="caption">Demo only. No model calls.</p>
+          </div>
+          <div id="plan-demo" hidden>
+            <h3>Usage &amp; resets</h3>
+            <p class="caption">Sample balances · Local time</p>
+            <ul>
+              <li><img src="assets/gemini.svg" alt="">Neon <b>72% left</b>
+                <progress aria-label="Neon remaining" value="72" max="100"></progress><small>Monthly · Resets on the 12th at 3 PM</small></li>
+              <li><img src="assets/openai.svg" alt="">GPT <b>46% left</b>
+                <progress aria-label="GPT remaining" value="46" max="100"></progress><small>5 hours · Resets today at 5:10 PM</small></li>
+              <li><img src="assets/claude.svg" alt="">Claude <b>12% left</b>
+                <progress class="low" aria-label="Claude remaining" value="12" max="100"></progress><small>7 days · Resets Friday at 8:00 AM</small></li>
+              <li><img src="assets/grok.svg" alt="">Grok <b>83% left</b>
+                <progress aria-label="Grok remaining" value="83" max="100"></progress><small>Weekly · Resets Monday at noon</small></li>
+              <li><img src="assets/githubcopilot.svg" alt="">Copilot <b>58% left</b>
+                <progress aria-label="Copilot remaining" value="58" max="100"></progress><small>Monthly · Resets on the 1st at noon</small></li>
+            </ul>
+          </div>
+          <p class="caption">Demo only. No live accounts or calls.</p>
         </div>
       </div>
     </section>
     <section id="install" aria-labelledby="start-title">
       <div class="wrap block">
-        <div class="install-intro">
-          <h2 id="start-title">Get started</h2>
-          <p class="sub">Connect your subscriptions in OpenCode with <code>/connect</code>. Choose your client and run the commands below in a terminal.</p>
-          <a href="https://github.com/jameslcowan/orchestrino#readme">Read the setup guide <svg class="icon"><use href="#external"/></svg></a>
-        </div>
         <div class="commands">
+          <h2 id="start-title">Get started</h2>
+          <p class="sub">One signed-in client is enough. Run these commands on Linux with Git and Node 22+. <a href="#walkthrough" id="try-demo" hidden>Try the demo</a></p>
           <div class="switch" role="group" aria-label="Choose your coding client" hidden>
-            <button aria-controls="bridge" aria-pressed="true">Claude Code &amp; Codex</button>
+            <button aria-controls="bridge" aria-pressed="true">Codex or Claude Code</button>
             <button aria-controls="plugin" aria-pressed="false">OpenCode</button>
           </div>
           <article id="bridge">
-            <h3>Claude Code &amp; Codex</h3>
-            <p>Linux · Node 22+ · Your installed CLIs</p>
+            <h3>Codex or Claude Code</h3>
             <div class="snippet">
-              <pre><code>git clone https://github.com/jameslcowan/orchestrino.git
-cd orchestrino
-bash bridge/install.sh</code></pre>
+              <pre><code>git clone https://github.com/jameslcowan/orchestrino.git &amp;&amp;
+cd orchestrino &amp;&amp;
+bash setup.sh</code></pre>
               <button class="copy" hidden><svg class="icon"><use href="#copy"/></svg><span aria-live="polite">Copy</span></button>
             </div>
-            <p>Restart your client. The bridge stops if it can’t verify a subscription. There’s no API-key fallback. Provider limits and extra usage charges can still apply.</p>
+            <p>Type <code>run</code> to send the sample or press Enter to skip. For a guided preview inside your client, restart it and say <strong>“Walk me through Orchestrino setup.”</strong></p>
             <details class="try">
               <summary>Delegate directly from Codex</summary>
-              <p>Say “Run a native swarm to fix the parser. Claude Code, propose a patch. OpenCode, find a regression test.”</p>
-              <p>Opus in Claude Code and Neon in OpenCode are the default pair. Choose Codex, Copilot, Antigravity or Grok Build too. Your current client applies and tests the fix.</p>
-              <p>Try “Preview a native swarm with all available harnesses to review this change.” Check which CLIs can run before spending quota. Recover replies on the paired board, even if one worker fails. <a href="https://github.com/jameslcowan/orchestrino/blob/main/bridge/README.md#native-swarm">Add a CLI</a></p>
-            </details>
-            <details class="try">
-              <summary>Try a preview first</summary>
-              <p>Type or dictate “Preview an arena with all five to compare two CLI designs.”</p>
-              <samp>Preview · arena · lead neon · workers neon, gpt, claude, grok, copilot · 5 workers + 1 lead (neon twice) · no model calls</samp>
-              <p>The preview shows the team without dispatching a task. Your chat client may still use its own quota.</p>
+              <p>Try “Preview a native swarm with Claude Code and OpenCode to check the parser.” The preview checks both connections without calling the workers. Your chat client may use its own quota.</p>
+              <p>Opus in Claude Code and Neon in OpenCode are the default pair. You can also name Codex, Copilot, Antigravity or Grok Build. <a href="https://github.com/jameslcowan/orchestrino/blob/main/bridge/README.md#native-swarm">See supported clients</a></p>
             </details>
           </article>
           <article id="plugin">
             <h3>OpenCode</h3>
-            <p>OpenCode 2.6.7 · Bash</p>
             <div class="snippet">
-              <pre><code>git clone https://github.com/jameslcowan/orchestrino.git
-cd orchestrino
-bash install.sh --lead
-opencode reload</code></pre>
+              <pre><code>git clone https://github.com/jameslcowan/orchestrino.git &amp;&amp;
+cd orchestrino &amp;&amp;
+bash setup.sh --opencode</code></pre>
               <button class="copy" hidden><svg class="icon"><use href="#copy"/></svg><span aria-live="polite">Copy</span></button>
             </div>
-            <p>Type or dictate “Have Claude lead a swarm to fix the login bug.” The default panel uses GPT, Claude and Grok. Use <code>/leads</code> to manage providers.</p>
-            <a href="https://github.com/jameslcowan/orchestrino/blob/main/ROUTING.md#workflows">Explore all six workflows <svg class="icon"><use href="#external"/></svg></a>
+            <p>After restarting OpenCode 2.6.7, type <code>/orchestrino-setup</code> or say <strong>“Walk me through Orchestrino setup.”</strong></p>
+            <details class="try">
+              <summary>Build a team in OpenCode</summary>
+              <p>Use <code>/connect</code> to sign in, <code>/leads</code> to choose a lead and <code>/limits</code> to check usage. Try <code>/team preview swarm with GPT and Claude to review a change</code> before launching a task.</p>
+              <a href="https://github.com/jameslcowan/orchestrino/blob/main/ROUTING.md#workflows">Explore all six workflows <svg class="icon"><use href="#external"/></svg></a>
+            </details>
           </article>
+          <details class="try">
+            <summary>Connect, troubleshoot or update</summary>
+            <p>To inspect the install first, add <code>--dry-run</code> to the setup command. Orchestrino won’t fall back to API keys. Provider limits and overage settings still apply.</p>
+            <dl>
+              <dt><code>orchestrino setup</code></dt><dd>Resume setup</dd>
+              <dt><code>orchestrino connect</code></dt><dd>Add a connection</dd>
+              <dt><code>orchestrino doctor</code></dt><dd>Check what’s ready</dd>
+              <dt><code>orchestrino repair</code></dt><dd>Reapply setup from your checkout</dd>
+              <dt><code>orchestrino update</code></dt><dd>Update Orchestrino</dd>
+            </dl>
+            <a href="https://github.com/jameslcowan/orchestrino#readme">Read the setup guide <svg class="icon"><use href="#external"/></svg></a>
+          </details>
+        </div>
+        <div id="walkthrough" role="group" aria-label="First review simulation" hidden>
+          <div class="walk-top"><img src="assets/mark.svg" alt="" width="25" height="23">Setup demo <span id="step">1 of 3</span></div>
+          <div class="walk-stage">
+            <h3 tabindex="-1">Try a sample review</h3>
+            <label for="clients">Choose an example setup</label>
+            <select id="clients">
+              <option data-host="Codex" data-plan="ChatGPT">Codex only</option>
+              <option data-host="Claude Code" data-plan="Claude">Claude Code only</option>
+              <option data-host="Codex" data-worker="Claude Code" data-plan="Claude">Codex + Claude Code</option>
+              <option data-host="Codex" data-worker="Grok Build" data-plan="SuperGrok">Codex + Grok Build</option>
+              <option data-host="Codex" data-worker="OpenCode" data-plan="Google AI Ultra">Codex + OpenCode</option>
+              <option data-host="Codex" data-worker="Antigravity" data-plan="Google AI">Codex + Antigravity</option>
+              <option data-host="Claude Code" data-worker="GitHub Copilot" data-plan="GitHub Copilot">Claude Code + Copilot</option>
+              <option data-host="OpenCode" data-plan="Google AI Ultra">OpenCode only</option>
+            </select>
+            <p id="ready" aria-live="polite"></p>
+            <div class="decision"><button class="button primary" data-step="1">Preview sample <span aria-hidden="true">→</span></button></div>
+          </div>
+          <div class="walk-stage" hidden>
+            <h3 tabindex="-1">Check the request</h3>
+            <p id="route"></p>
+            <blockquote>“A user submits 9 AM, then selects 10 AM before the first booking succeeds. Which time should the confirmation show? Suggest one fix in two sentences.”</blockquote>
+            <p>Only the sample text goes to the reviewer. A real run would use your <b id="plan"></b> allowance.</p>
+            <div class="decision"><button class="button" data-step="0">Back</button><button class="button primary" data-step="2">Simulate review</button></div>
+          </div>
+          <div class="walk-stage" hidden>
+            <h3 tabindex="-1">Sample reply from <span id="reviewer"></span></h3>
+            <blockquote>“Confirm 9 AM. Display the time the server accepted, even if the selection changed.”</blockquote>
+            <p>Next, try this in <b id="host"></b> to preview a task without starting a worker.</p>
+            <code id="phrase"></code>
+            <div class="decision"><button class="button" data-step="0">Choose another example</button></div>
+          </div>
+          <p class="caption">Simulation only. No account access or model calls.</p>
         </div>
       </div>
     </section>

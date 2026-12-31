@@ -34,6 +34,7 @@ safe_path() {
 for path in "$dest" "$receipt" "$dest/agents" "$dest/commands"; do
   [[ ! -L "$path" ]] || { echo "Refusing symlink at $path" >&2; exit 1; }
 done
+if [[ -e $receipt && ! -f $receipt ]]; then echo "Expected a receipt file at $receipt" >&2; exit 1; fi
 
 if [[ $# == 1 && $1 == --remove ]]; then
   [[ -f "$receipt" ]] || { echo 'No install receipt.'; exit 0; }
@@ -53,11 +54,13 @@ fi
 
 lead=false
 search=false
+preview=false
 for option in "$@"; do
   case "$option" in
     --lead) lead=true ;;
     --claude-search) search=true ;;
-    *) echo 'Usage: bash install.sh [--lead] [--claude-search] | --remove' >&2; exit 2 ;;
+    --dry-run) preview=true ;;
+    *) echo 'Usage: bash install.sh [--lead] [--claude-search] [--dry-run] | --remove' >&2; exit 2 ;;
   esac
 done
 
@@ -68,29 +71,51 @@ if "$search"; then
 fi
 if "$lead"; then
   files+=("${plugins[@]}")
+elif [[ -f $receipt ]] && grep -Fq ' plugins/lead.js' "$receipt"; then
+  echo 'Use --lead to update switchable leads, or --remove before switching to fixed models.' >&2
+  exit 1
 fi
 
 # Stage the exact contents before checking for conflicts. Workers always keep their models.
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/core" "$stage/agents" "$stage/commands" "$stage/plugins/neon-requests"
+updates=()
 for file in "${files[@]}"; do
   if "$lead" && [[ "$file" == commands/* || "$file" == agents/neon-* ]]; then
     sed '/^model: /d' "$file" > "$stage/$file"
   else
     cp "$file" "$stage/$file"
   fi
-  if ! safe_path "$file" || { [[ -e "$dest/$file" ]] && ! cmp -s "$stage/$file" "$dest/$file"; }; then
-    echo "Conflict at $dest/$file. Remove the previous install before changing modes." >&2
-    exit 1
+  safe_path "$file" || { echo "Unsafe path at $dest/$file" >&2; exit 1; }
+  if [[ -f "$dest/$file" ]]; then
+    cmp -s "$stage/$file" "$dest/$file" && continue
+    if [[ ! -f $receipt ]] || ! grep -Fxq "$(digest < "$dest/$file") $file" "$receipt"; then
+      echo "Conflict at $dest/$file. Review local edits before updating." >&2
+      exit 1
+    fi
   fi
+  updates+=("$file")
 done
+if "$preview"; then
+  echo "Would install or update ${#updates[@]} files in $dest."
+  exit 0
+fi
+if (( ! ${#updates[@]} )); then echo "Already up to date in $dest."; exit 0; fi
 mkdir -p "$dest/commands" "$dest/agents"
 if "$lead"; then mkdir -p "$dest/core" "$dest/plugins/neon-requests"; fi
-touch "$receipt"
-for file in "${files[@]}"; do
-  [[ ! -e "$dest/$file" ]] || continue
-  (set -C; cat "$stage/$file" > "$dest/$file")
-  printf '%s %s\n' "$(digest < "$stage/$file")" "$file" >> "$receipt"
+# Keep both old and new hashes until all file replacements succeed.
+txn=$(mktemp -d "$dest/.install.XXXXXXXX")
+trap 'rm -rf -- "$stage" "$txn"' EXIT
+if [[ -f $receipt ]]; then cat "$receipt" > "$txn/pending"; fi
+for file in "${updates[@]}"; do
+  printf '%s %s\n' "$(digest < "$stage/$file")" "$file" >> "$txn/pending"
 done
+awk '{entry[$2]=$0} END {for(f in entry) print entry[f]}' "$txn/pending" > "$txn/final"
+mv -f "$txn/pending" "$receipt"
+for file in "${updates[@]}"; do
+  cat "$stage/$file" > "$txn/file"
+  mv -f "$txn/file" "$dest/$file"
+done
+mv -f "$txn/final" "$receipt"
 echo "Ready in $dest. Run opencode reload."
