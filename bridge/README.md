@@ -13,7 +13,7 @@ Restart your client and say “Walk me through Orchestrino setup.” In the term
 
 ## Native swarm
 
-Your current MCP client leads. Claude Code (Opus) and OpenCode (Neon) are the default pair. Say “Utilize the swarms to review this” or choose the CLIs yourself.
+Your current MCP client leads by default. Claude Code (Opus) and OpenCode (Neon) are the default pair. Install the [Rust runtime](../native/README.md) to give a native harness planning and synthesis duties. The host keeps control of edits and tests.
 
 > Preview a native swarm with all available harnesses to check the parser.
 

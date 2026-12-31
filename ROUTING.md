@@ -18,6 +18,8 @@ New and changed leads start in manual mode. GitHub Copilot defaults to GPT-5.3 C
 
 ## Choosing a lead
 
+For a **native harness** lead, use the [Rust runtime](native/README.md) and `orchestrino lead claude-code`. A named native lead plans and synthesizes. The following commands select a **model** within OpenCode.
+
 Start a fresh session before switching providers if the history is sensitive. The lead receives conversation context. Workers receive task briefs and may inspect project files.
 
 - `/lead auto` enables local routing in this conversation. It starts with Neon when available. The eligible leads at activation form the candidate pool.
@@ -140,7 +142,7 @@ Paired devices can read cards and results, spend subscription quota when the run
 ### Data and troubleshooting
 
 - The host stores cards, briefs, results, device sessions and push settings in `~/.local/share/orchestrino/board/board.sqlite`, a private local file. It is separate from OpenCode’s own archived sessions. Deleting a card removes its board history. Treat the host and its backups as sensitive.
-- Native swarms appear as read-only cards. Tap one for the report. Complete runs move to Done. Partial or stopped runs appear in Review. Only board proposals require approval. Recent OpenCode sessions are separate activity records.
+- Native swarms and arenas appear as read-only cards. Tap one for the reports and lead decision. Complete runs move to Done. Partial or stopped runs appear in Review. Only board proposals require approval. Recent OpenCode sessions are separate activity records.
 - **Usage & resets** shows the countdown and local reset time for each reported plan window. The seven-day OpenCode token count is a rolling activity total. Plan resets do not clear it.
 - Background alerts are optional and depend on browser support, permissions and connectivity. The browser’s push service delivers an encrypted run ID. Notifications contain no task text. The board also lists pending reviews. No offline edits or cached result pages.
 - If a device goes offline, reconnect and check the saved state before launching or deciding again. If an edit conflicts with a newer version, reopen the card. No silent overwrite.

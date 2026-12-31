@@ -20,6 +20,7 @@ For the OpenCode terminal, use `bash setup.sh --opencode`, then `/orchestrino-se
 
 ## Say it or type it
 
+- **Native lead** · “Have Claude Code lead a native swarm with all six harnesses to review this diff.” Requires the [Rust runtime](native/README.md), installed with `bash setup.sh --native` on Linux.
 - **Native swarm** · “Run a native swarm with Claude Code and Grok Build to review this diff.”
 - **Swarm** · “Have Neon lead a swarm with GPT and Claude to fix the tests.”
 - **Arena** · “Preview an arena with all five to compare two designs.”
@@ -28,7 +29,7 @@ Native workers use their own CLIs. Model teams use OpenCode connections. The bri
 
 ## Use the board
 
-Run `node board/server.mjs` on Linux and open the one-use link. Track work and resets from a [paired phone, tablet or computer](ROUTING.md#local-work-board). Launches are opt-in.
+Run `orchestrino board` with the Rust runtime or `node board/server.mjs` from a Linux checkout. Open the one-use link. Track work and resets from a [paired phone, tablet or computer](ROUTING.md#local-work-board). Launches are opt-in.
 
 ## Manage
 

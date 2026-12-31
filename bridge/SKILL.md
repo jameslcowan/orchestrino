@@ -15,6 +15,8 @@ Only after clear approval of this preview, send its exact sample request once to
 
 ## Everyday use
 
+- When the MCP tool exposes `nativeLead`, preserve dictated native lead and native arena requests verbatim. “Have Claude Code lead a native swarm with all six harnesses to review this” includes its independent worker plus two lead calls. “All six” means the built-ins. “All available” also includes trusted custom adapters. The calling host retains edit and verification authority. If the tool lacks `nativeLead`, explain that selecting a native lead needs the Rust runtime. Never silently replace a requested lead.
+
 - For a native swarm, “Utilize the swarms” or a selection of harnesses, send the exact invocation to `orchestrino_run`. Claude Code and OpenCode are the default. “All available harnesses” runs every eligible CLI, including trusted custom adapters. Preserve named harnesses and exclusions. Check native availability with `orchestrino_status` and `native: true`. Never replace a CLI with a model alias.
 - Send only relevant sanitized text in `files` with relative `path` and inline `text` (12 excerpts, 128 KiB total). Use a short non-sensitive `label` for the board. Report skipped, failed and partial workers, the run ID and useful findings. Never claim drafts are complete.
 
