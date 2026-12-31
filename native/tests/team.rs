@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::fs::{symlink, PermissionsExt},
+    os::unix::fs::PermissionsExt,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -16,35 +16,47 @@ use tempfile::{tempdir, TempDir};
 const SWARM: &str = "Have local-a lead a native swarm with local-a and local-b to check the parser";
 const ARENA: &str = "Have local-b lead a native arena with local-a and local-b to check the parser";
 
-const WORKER: &str = r#"#!/usr/bin/env node
-const fs = require('node:fs')
-const id = require('node:path').basename(__filename)
-const home = process.env.HOME
-const flag = key => fs.existsSync(home + '/' + key)
-if (process.argv[2] === 'check') {
-  console.log(JSON.stringify({readOnly:true,subscription:true,apiFallback:flag('block-'+id)}))
-  process.exit(0)
-}
-if (process.argv[2] !== 'run') process.exit(2)
-const input = fs.readFileSync(0,'utf8')
-const phase = input.match(/Phase: (plan|work|synthesize)/)?.[1] || (flag('host') ? 'work' : 'unknown')
-fs.appendFileSync(home+'/calls',id+' '+phase+'\n')
-if (phase === 'plan') {
-  if (flag('invalid')) console.log('{"assignments":[{"id":"uninvited","task":"take over"}]}')
-  else if (flag('arena')) console.log('{"criteria":["correctness","coverage"]}')
-  else console.log('{"assignments":[{"id":"local-a","task":"test lexer"},{"id":"local-b","task":"test parser"}]}')
-} else if (phase === 'work') {
-  if (flag('block-runtime-'+id)) process.exit(9)
-  if (!flag('host') && !input.includes(flag('arena') ? 'correctness' : id === 'local-a' ? 'test lexer' : 'test parser')) process.exit(7)
-  if (flag('wait')) setTimeout(()=>process.exit(8),6000)
-  if (flag('files') && fs.readFileSync('inputs/example.txt','utf8') !== 'source-marker') process.exit(3)
-  console.log(id === 'local-a' ? 'first result' : 'second result')
-} else if (phase === 'synthesize') {
-  if (flag('arena') && /local-[ab]/.test(input)) process.exit(10)
-  if (!input.includes('first result')) process.exit(4)
-  if (!flag('block-runtime-local-b') && !input.includes('second result')) process.exit(5)
-  console.log('decision by '+id)
-} else process.exit(6)
+const WORKER: &str = r#"#!/bin/sh
+set -eu
+id=${0##*/}
+flag(){ test -f "$HOME/$1"; }
+if [ "$1" = check ]; then
+  api=false
+  if flag "block-$id"; then api=true; fi
+  printf '{"readOnly":true,"subscription":true,"apiFallback":%s}\n' "$api"
+  exit
+fi
+[ "$1" = run ] || exit 2
+input=$(/bin/cat)
+case "$input" in
+  "Phase: plan"*) phase=plan ;;
+  "Phase: work"*) phase=work ;;
+  "Phase: synthesize"*) phase=synthesize ;;
+  *) exit 6 ;;
+esac
+echo "$id $phase" >>"$HOME/calls"
+contains(){ case "$input" in *"$1"*) return 0;; *) return 1;; esac; }
+case $phase in
+  plan)
+    if flag invalid; then echo '{"assignments":[{"id":"uninvited","task":"take over"}]}'
+    elif flag arena; then echo '{"criteria":["correctness","coverage"]}'
+    else echo '{"assignments":[{"id":"local-a","task":"test lexer"},{"id":"local-b","task":"test parser"}]}'; fi ;;
+  work)
+    if flag "block-runtime-$id"; then exit 9; fi
+    if ! flag host; then
+      if flag arena; then contains correctness
+      elif [ "$id" = local-a ]; then contains 'test lexer'
+      else contains 'test parser'; fi
+    fi
+    if flag wait; then /bin/sleep 6; exit 8; fi
+    if flag files; then test "$(/bin/cat inputs/example.txt)" = source-marker; fi
+    if [ "$id" = local-a ]; then echo 'first result'; else echo 'second result'; fi ;;
+  synthesize)
+    if flag arena && contains local-; then exit 10; fi
+    contains 'first result'
+    flag block-runtime-local-b || contains 'second result'
+    echo "decision by $id" ;;
+esac
 "#;
 
 struct Fixture(TempDir);
@@ -52,17 +64,12 @@ struct Fixture(TempDir);
 impl Fixture {
     fn new() -> Self {
         let home = tempdir().unwrap();
-        let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
-            .filter(|dir| dir.is_absolute())
-            .map(|dir| dir.join("node"))
-            .find(|p| p.is_file())
-            .unwrap();
         let dir = home.path().join(".config/orchestrino/harnesses");
         fs::create_dir_all(&dir).unwrap();
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
         let bin = home.path().join("bin");
         fs::create_dir(&bin).unwrap();
-        symlink(node, bin.join("node")).unwrap();
+
         for name in ["local-a", "local-b", "local-c"] {
             let file = dir.join(name);
             fs::write(&file, WORKER).unwrap();
@@ -124,34 +131,39 @@ impl Fixture {
 }
 
 #[test]
-fn host_led_rust_and_node_runs_have_identical_board_reports() {
+fn host_led_run_preserves_v06_report_fields_without_node() {
     let fx = Fixture::new();
     fx.flag("host");
     let request = "Run a native swarm with local-a and local-b to check the parser";
     fx.cli("run", request, true);
-    let home = fx.0.path();
-    let compare = r#"
-        import assert from "node:assert/strict"
-        import {handle} from "../bridge/index.mjs"
-        import {reports} from "../board/reports.mjs"
-        await handle("orchestrino_run", {request:process.argv[1]}, new AbortController().signal)
-        const read = reports()
-        const runs = await read()
-        assert.equal(runs.length, 2)
-        const [a,b] = await Promise.all(runs.map(r => read(r.id)))
-        assert.equal(a.status, "completed")
-        assert.equal(a.status,b.status)
-        assert.deepEqual(a.workers,b.workers)
-    "#;
-    let result = Command::new(home.join("bin/node"))
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .env_clear()
-        .env("PATH", home.join("bin"))
-        .env("HOME", home)
-        .args(["--input-type=module", "-e", compare, request])
-        .status()
-        .unwrap();
-    assert!(result.success());
+    let log = fx.journal();
+    assert_eq!(log["status"], "completed");
+    let reports = log["workers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| json!([w["name"], w["status"], w["text"], w["error"]]))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        json!(reports),
+        json!([
+            ["local-a", "completed", "first result", ""],
+            ["local-b", "completed", "second result", ""]
+        ])
+    );
+}
+
+#[test]
+fn clean_home_setup_never_executes_third_party_adapters() {
+    let fx = Fixture::new();
+    let text = fx.cli("setup", "--json", true);
+    let preview: Value = serde_json::from_str(&text).unwrap();
+    assert!(preview.get("request").is_none());
+    assert!(preview["message"]
+        .as_str()
+        .unwrap()
+        .contains("No verified worker"));
+    assert!(fx.calls().is_empty());
 }
 
 #[test]
