@@ -67,7 +67,7 @@ const files = new Map([["/", ["index.html", "text/html"]], ["/board.css", ["boar
 for (const icon of ["mark", "claude", "gemini", "githubcopilot", "grok", "openai"])
   files.set("/" + icon + ".svg", ["../docs/assets/" + icon + ".svg", "image/svg+xml"])
 
-for (const name of ["lanes.js","notify.js","sw.js","manifest.webmanifest","icon-192.png","icon-512.png","apple-touch-icon.png"])
+for (const name of ["theme.js","lanes.js","notify.js","sw.js","manifest.webmanifest","icon-192.png","icon-512.png","apple-touch-icon.png"])
   files.set("/"+name,[name, name.endsWith(".js") ? "text/javascript" :
     name.endsWith(".png") ? "image/png" : "application/manifest+json"])
 

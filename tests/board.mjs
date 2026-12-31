@@ -94,7 +94,7 @@ test("reviews stay out of Done and native reports retain their own stable keys",
 test("the board authenticates reads, validates the exact origin and refuses untrusted proxies", async t => {
   const {host,client} = await fixture(t)
   const guest = client()
-  for (const path of ["/","/manifest.webmanifest","/sw.js","/icon-192.png","/board.js","/lanes.js"])
+  for (const path of ["/","/manifest.webmanifest","/sw.js","/icon-192.png","/board.js","/lanes.js","/theme.js"])
     assert.equal((await guest(path)).status,200)
   for (const path of ["/state","/overview","/push","/runs/"+randomUUID(),"/native/"+randomUUID()])
     assert.equal((await guest(path)).status,401)
