@@ -34,7 +34,7 @@
 <div id="gate" class="wrap" hidden>
  <form id="pair">
   <h1>Pair this device</h1>
-  <p id="pair-help">On the host, run <code>node board/server.mjs pair</code> in the Orchestrino folder. On a phone, use the invitation from the host’s Devices menu.</p>
+  <p id="pair-help">On the host, run <code>orchestrino pair</code>. On a phone, use the invitation from the host’s Devices menu.</p>
   <label>Pairing code<input id="code" type="text" required autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="24"></label>
   <label>Device name<input id="label" type="text" required maxlength="60" placeholder="My phone"></label>
   <p id="pair-error" role="alert" class="issue"></p>
@@ -59,7 +59,16 @@
   <p id="warning" role="alert"></p>
   <p id="offline" role="status" hidden>Connection lost. Showing the last saved board. Keep the host online and reconnect.</p>
   <button id="import" hidden>Import cards from this browser</button>
-  <button id="reviews" hidden></button>
+  <div id="save-access" class="row" hidden>
+    <button class="action" id="pin">Save Orchestrino to your home screen</button>
+    <button id="skip-pin" class="square" aria-label="Dismiss shortcut tip">×</button>
+  </div>
+  <section id="attention" aria-labelledby="attention-title" hidden>
+    <div class="row"><h2 id="attention-title">Needs you <span id="attention-count"></span></h2>
+      <button id="reviews" class="action" aria-controls="decisions" hidden></button>
+    </div>
+    <div id="decisions"></div>
+  </section>
   <div id="stages" role="group" aria-label="Jump to column"></div>
   <div id="lanes" role="region" aria-label="Task columns" tabindex="0"></div>
   <p id="announcer" role="status"></p>

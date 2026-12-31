@@ -82,7 +82,7 @@ function provider({ name, fix, tokens, windows }) {
   if (!windows.length) el.append(node("p", "Quota unavailable · " + hints[name], "issue"))
   const source = sorted.find(w => w.source)?.source
   if (source) {
-    const direct = ["Codex CLI", "Claude Code", "Grok CLI"].includes(source)
+    const direct = ["Codex CLI", "Claude Code", "Grok CLI", "Grok Build"].includes(source)
     el.append(node("p", "Source · " + source + (direct ? "" : " via OpenCode"), "source"))
   }
   el.append(node("p", "OpenCode · " + count(tokens) + " tokens in 7 days", "source"))
@@ -109,7 +109,8 @@ function displayPlans(plans) {
   const reporting = plans.filter(s => s.windows.length && s.windows.every(w => w.left != null && w.reset)).length
   $("coverage").textContent = reporting + " of " + plans.length + " with limits and resets"
   const focused = document.activeElement?.closest(".provider")?.id
-  $("providers").replaceChildren(...plans.map(provider))
+  const lowest = plan => Math.min(Infinity, ...plan.windows.map(w => w.left ?? Infinity))
+  $("providers").replaceChildren(...[...plans].sort((a,b) => lowest(a) - lowest(b)).map(provider))
   if (focused) $(focused)?.querySelector("summary").focus({ preventScroll:true })
 
   // One local timer for all plans. Only change text until a balance expires.
@@ -334,12 +335,50 @@ async function invite() {
     ...(qr ? [image] : []), node("code", code), hint("Keep this single-use invitation private. It expires " + time(expires) + "."))
   $("actions").append(action("Copy code", () => copy(code)), action("Copy invitation", () => copy(url), "primary"))
 }
+// Share the canonical origin only. Never copy an invitation, report id or pairing code.
+let installPrompt
+const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone
+const pinTip = () => {
+  let seen = false
+  try { seen = localStorage.getItem("orchestrino.pin") === "seen" } catch {}
+  $("save-access").hidden = !state || state.host || installed() || seen
+}
+function dismissPin() {
+  try { localStorage.setItem("orchestrino.pin", "seen") } catch {}
+  $("save-access").hidden = true
+}
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault()
+  installPrompt = event
+  pinTip()
+})
+window.addEventListener("appinstalled", () => { installPrompt = null; dismissPin() })
+$("skip-pin").onclick = dismissPin
+$("pin").onclick = () => $("devices").click()
 $("devices").onclick = () => {
-  show("Devices", hint("Use this browser or pin the board. On mobile, choose Add to Home Screen. On desktop, choose Install in the browser menu if available."))
+  const url = (state.host ? state.remoteUrl : location.origin) || location.origin
+  const privateLink = !state.host || state.remoteUrl
+  show("Devices", node("strong", privateLink ? "Private board link" : "On this computer"),
+    hint(privateLink ? "Open this link on a paired device connected to Tailscale." : "Run orchestrino open to return to this board."),
+    node("code", url), action("Copy board link", () => copy(url)))
+  if (!installed()) {
+    if (installPrompt) {
+      $("content").append(action("Install Orchestrino", async () => {
+        const prompt = installPrompt
+        installPrompt = null
+        if (!prompt) return
+        await prompt.prompt()
+        if ((await prompt.userChoice).outcome === "accepted") dismissPin()
+        $("devices").click()
+      }, "primary"))
+    } else {
+      $("content").append(hint("On iPhone or iPad, tap Share in Safari, then Add to Home Screen. On Android, choose Install app or Add to Home screen in the browser menu. You can also bookmark this page."))
+    }
+  }
   if (state.host) {
     if (state.remoteUrl) {
-      $("content").append(node("code", state.remoteUrl), action("Pair a device", () => perform(invite, "detail-error"), "primary"))
-    } else $("content").append(hint("For private access from another device, run this on the host."), node("code", "node board/server.mjs remote"))
+      $("content").append(action("Pair a device", () => perform(invite, "detail-error"), "primary"))
+    } else $("content").append(hint("For private access from another device, run this on the host."), node("code", "orchestrino remote"))
     for (const device of state.devices) {
       const row = node("div", undefined, "row entry")
       row.append(node("span", device.label))
@@ -715,14 +754,69 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !$("finder").hidden) { e.preventDefault(); find(false) }
   if (e.key === "/" && !e.target.closest("input,textarea,select,[contenteditable]")) { e.preventDefault(); find(true) }
 })
-function render() {
-  const reviews = state.cards.filter(c => c.run?.state === "review")
-  $("reviews").hidden = !reviews.length
-  $("reviews").textContent = reviews.length === 1 ? "1 result ready for review" : reviews.length + " results ready for review"
-  $("reviews").onclick = () => {
-    if (reviews.length === 1) return openRun(reviews[0].run.id)
-    show("Review results", ...reviews.map(c => action(c.title, () => openRun(c.run.id), "entry action")))
+// Reviews require an explicit decision. Opening a failure only clears its
+// reminder in this browser. It never changes the shared task or retries it.
+const seenIssues = new Set()
+try {
+  const seen = JSON.parse(localStorage.getItem("orchestrino.seenIssues") || "[]")
+  if (Array.isArray(seen)) for (const key of seen.slice(-100)) seenIssues.add(key)
+} catch {}
+function inspected(key) {
+  seenIssues.add(key)
+  if (seenIssues.size > 100) seenIssues.delete(seenIssues.values().next().value)
+  try { localStorage.setItem("orchestrino.seenIssues", JSON.stringify([...seenIssues])) } catch {}
+  attention()
+}
+let expandedQueue = false, previousQueue
+$("reviews").onclick = () => { expandedQueue = !expandedQueue; attention() }
+function attention() {
+  const items = []
+  for (const {title,run} of state.cards) {
+    if (!["review","failed","interrupted"].includes(run?.state)) continue
+    const review = run.state === "review", key = run.id + "/" + run.state
+    if (review || !seenIssues.has(key)) items.push({key, title, id:run.id, review, name:run.lead,
+      label:review ? "Ready for review" : status(run), at:run.updated || run.started, due:run.reviewExpires})
   }
+  for (const run of state.native || []) {
+    const key = "native/" + run.id + "/" + run.status
+    if (!["partial","failed","interrupted"].includes(run.status) || seenIssues.has(key)) continue
+    items.push({key, id:run.id, native:true, title:run.title || nativeKind(run),
+      label:run.status === "partial" ? "Partial report" : titles[run.status], at:run.updatedAt})
+  }
+  items.sort((a,b) => Number(!a.review) - Number(!b.review) ||
+    (a.review ? (a.due || Infinity) - (b.due || Infinity) || a.at - b.at : b.at - a.at))
+  const queue = $("decisions"), more = $("reviews")
+  if (items.length <= 3) expandedQueue = false
+  const snapshot = JSON.stringify([expandedQueue, items])
+  if (previousQueue === snapshot) return
+  previousQueue = snapshot
+  const focused = queue.contains(document.activeElement) && document.activeElement.dataset.key
+  $("attention").hidden = !items.length
+  $("attention-count").textContent = items.length
+  more.hidden = items.length <= 3
+  more.textContent = expandedQueue ? "Show less" : "Show all " + items.length
+  more.setAttribute("aria-expanded", String(expandedQueue))
+  queue.replaceChildren(...items.slice(0, expandedQueue ? items.length : 3).map(item => {
+    const row = action(undefined, async () => {
+      if (item.native) await openNative(item.id)
+      else await openRun(item.id)
+      if (!item.review && (viewing?.native === item.id || viewing?.id === item.id) && !$("detail-error").textContent) inspected(item.key)
+    }, "decision" + (item.review ? "" : " problem"))
+    row.dataset.key = item.key
+    const title = node("span", item.title, "decision-title")
+    const who = item.native ? "Native" : names[item.name] || "Team"
+    title.append(node("small", who + " · " + item.label + (item.at ? " · " + time(item.at) : "")))
+    const icon = agent(item.name).querySelector("img") || agent().querySelector("img")
+    const mark = node("span", undefined, "agent")
+    if (item.native) icon.src = "/mark.svg"
+    mark.append(icon)
+    row.append(mark, title, node("span", item.review ? "Review" : "Inspect", "decision-action"))
+    return row
+  }))
+  if (focused) ([...queue.children].find(el => el.dataset.key === focused) || queue.firstChild || $("add")).focus({preventScroll:true})
+}
+function render() {
+  attention()
   filterBoard()
 }
 
@@ -764,6 +858,7 @@ async function sync(wait = false) {
       $("scope").textContent = state.host ? "Host workspace" : "Paired device"
       $("import").hidden = !legacyCards().length
       main.hidden = false
+      pinTip()
       refresh()
       startNotifications($("alerts"), api)
       followLink()

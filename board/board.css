@@ -205,13 +205,29 @@ nav a,#usage a{text-decoration:none;font-size:14px;font-weight:550;line-height:3
 .busy button:not(.square){pointer-events:none}
 .action{gap:5px;font-size:14px;min-height:37px;text-align:left}
 .action:hover,#import:hover,nav a:hover,#usage a:hover{text-decoration:underline;text-underline-offset:3px}
-#warning:not(:empty),#offline,#reviews,#import{margin-top:16px}
-#offline,#reviews{padding:12px 16px;background:var(--review);color:var(--amber);border-radius:8px;font-size:14px}
+#warning:not(:empty),#offline,#import{margin-top:16px}
+#offline{padding:12px 16px;background:var(--review);color:var(--amber);border-radius:8px;font-size:14px}
 .review{background:var(--blue);color:var(--inverse)}
 .review:hover{background:var(--press);color:var(--inverse)}
-#reviews{width:100%;text-align:left;background:var(--review);color:var(--amber);border-radius:9px;font-weight:600;font-size:14px}
-#reviews:hover{background:var(--warm)}
-#reviews:after{content:"→";float:right}
+#save-access:not([hidden]){margin-top:10px;color:var(--blue);border-bottom:1px solid var(--line)}
+#attention{margin:15px 0 19px;padding:0 16px 4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+#attention h2{display:flex;gap:8px;align-items:center;min-height:44px;font-size:16px;letter-spacing:-.035em}
+#attention-count{background:var(--review);color:var(--amber);font-size:13px;padding:1px 7px;border-radius:8px}
+#reviews,.decision-action{color:var(--blue);min-height:44px}
+.decision{display:grid;width:100%;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;text-align:left;gap:12px;min-height:64px;padding:9px 0;border-top:1px solid var(--line);line-height:1.4}
+.decision-title{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.decision-title small{display:block;font-size:13px;font-weight:500;color:var(--muted);margin:2px 0 0;white-space:normal}
+.decision-action{display:flex;align-items:center;font-size:14px}
+.problem .decision-action{color:var(--issue)}
+.decision:hover .decision-action{text-decoration:underline}
+@media(max-width:500px){
+ #attention{padding:0 11px 2px}
+ .decision{gap:8px;font-size:14px}
+ .decision-title small{font-size:12px}
+ .decision-action{font-size:13px}
+ #stages button{min-height:44px}
+}
+
 .review{border-radius:6px;padding:9px}
 .title b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
 .tools{border-top:1px solid var(--line);margin-bottom:-7px}
