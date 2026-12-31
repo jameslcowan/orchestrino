@@ -1,0 +1,4 @@
+interface:
+  display_name: "Logo Studio"
+  short_description: "Design original marks and compare them at real sizes"
+  default_prompt: "Use $logo-studio to develop and compare original logo concepts for my product."
