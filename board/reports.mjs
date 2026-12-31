@@ -20,9 +20,11 @@ async function read(dir, id, summary) {
         !Array.isArray(run.workers) || !run.workers.length || !text(status)) return
     const workers = run.workers.map(w => ({
       name: text(w.name), status: text(w.status), partial: w.partial === true,
+      ...(["plan","synthesize"].includes(w.phase) && {phase:w.phase}),
       ...(!summary && { text: text(w.text), error: text(w.error) }),
     }))
     return { id, createdAt, updatedAt, status, title: text(run.title), workers,
+      workflow:run.workflow === "arena" ? "arena" : "swarm",
       expires: (Number.isSafeInteger(deadlineAt) ? deadlineAt : createdAt + 1800000) + 60000 }
   } finally { await file.close() }
 }
@@ -30,7 +32,7 @@ async function read(dir, id, summary) {
 function current(run) {
   if (!run || run.status !== "running" || Date.now() < run.expires) return run
   return { ...run, status: "interrupted", workers: run.workers.map(w =>
-    w.status === "running" ? { ...w, status: "interrupted" } : w) }
+    ["running","waiting"].includes(w.status) ? { ...w, status: "interrupted" } : w) }
 }
 
 const archive = join(homedir(), ".local/share/orchestrino/runs")

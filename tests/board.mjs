@@ -169,9 +169,9 @@ test("native worker reports survive reloads and timeouts, with output only on au
   await phone("/pair",{label:"Phone",code:(await host("/invite",{})).json.code})
   const id = randomUUID(), path = "/native/" + id
   const run = {id,createdAt:1,updatedAt:2,status:"running",title:"Check this diff",deadlineAt:Date.now()+20000,
-    context:"PRIVATE",workers:[
+    workflow:"arena",context:"PRIVATE",workers:[
       {name:"Worker",status:"completed",text:"complete text",input:"PRIVATE"},
-      {name:"Second",status:"running",text:"draft text",partial:true},
+      {name:"Second",phase:"synthesize",status:"running",text:"draft text",partial:true},
     ]}
   const file = join(runDir,id+".json")
   const save = () => {
@@ -181,6 +181,8 @@ test("native worker reports survive reloads and timeouts, with output only on au
   save()
   const listing = await phone("/state")
   assert.equal(listing.json.native[0].status,"running")
+  assert.equal(listing.json.native[0].workflow,"arena")
+  assert.equal(listing.json.native[0].workers[1].phase,"synthesize")
   assert.doesNotMatch(listing.text,/PRIVATE|complete text|draft text/)
   assert.equal((await client(true)(path)).status,401)
   assert.equal((await phone(path,null,{"sec-fetch-site":"cross-site"})).status,403)

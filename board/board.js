@@ -526,6 +526,7 @@ function historyFor(card) {
 }
 
 let moreReports = false
+const nativeKind = run => run?.workflow === "arena" ? "Native arena" : "Native swarm"
 function nativeReports() {
   const runs = state.native
   $("report-help").textContent = !runs ? "Saved reports unavailable." : !runs.length ?
@@ -535,7 +536,7 @@ function nativeReports() {
   $("all-reports").textContent = moreReports ? "Show fewer" : "Show all " + runs?.length
   $("reports").replaceChildren(...(runs || []).slice(0, moreReports ? 50 : 3).map(run => {
     const row = action(undefined, () => openNative(run.id), "entry row")
-    const label = node("span", run.title || "Native swarm")
+    const label = node("span", run.title || nativeKind(run))
     label.append(node("small", time(run.createdAt) + " · " + run.workers.map(w => w.name).join(", ")))
     row.append(label, node("span", run.status, "step " + run.status))
     return row
@@ -546,7 +547,7 @@ async function openNative(id) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return
   if (viewing?.native !== id) {
     history.replaceState(null, "", "#native=" + id)
-    show("Native swarm", hint("Loading…"))
+    show("Native report", hint("Loading…"))
   }
   const token = viewing = { native: id }
   let run
@@ -558,7 +559,7 @@ async function openNative(id) {
   if (viewing !== token || !detail.open) return
   const top = detail.scrollTop
   const previous = $("content").querySelectorAll("details")
-  show("Native swarm", brief(run), hint(time(run.createdAt) + " · " + run.status))
+  show(nativeKind(run), brief(run), hint(time(run.createdAt) + " · " + run.status))
   viewing = { native: id, updatedAt: run.updatedAt, status: run.status }
   if (run.status === "interrupted") $("content").append(hint("This run stopped updating. The saved reports are still available."))
   run.workers.forEach((w, index) => {
@@ -569,7 +570,7 @@ async function openNative(id) {
     if (w.error) panel.append(node("p", w.error, "issue"))
     if (w.text) panel.append(action("Copy report", () => copy(w.text)), node("pre", w.text))
     if (!w.text && !w.error) panel.append(hint(w.status === "running" ? "Waiting for output…" : "No report saved."))
-    panel.open = previous[index]?.open ?? !!w.error
+    panel.open = previous[index]?.open ?? (!!w.error || w.phase === "synthesize")
     $("content").append(panel)
   })
   detail.scrollTop = top
@@ -632,7 +633,7 @@ function reportCard(run) {
   const body = action(undefined, () => openNative(run.id), "title")
   const finished = run.workers.filter(w => w.status === "completed" && !w.partial).length
   const outcome = run.status === "completed" && finished !== run.workers.length ? "partial" : run.status
-  const tag = node("small", "Native swarm", "row")
+  const tag = node("small", nativeKind(run), "row")
   tag.append(node("span", outcome, "step " + outcome))
   const workers = node("span",undefined,"voices")
   for (const worker of run.workers) {
@@ -641,8 +642,9 @@ function reportCard(run) {
     workers.append(voice)
   }
   const foot = node("span",undefined,"row team-progress")
-  foot.append(workers,node("span",finished + "/" + run.workers.length + " finished"))
-  body.append(tag,node("b",run.title || "Native swarm"),foot,node("time",time(run.createdAt)))
+  const unit = run.workers.some(w => w.phase) ? " steps" : " finished"
+  foot.append(workers,node("span",finished + "/" + run.workers.length + unit))
+  body.append(tag,node("b",run.title || nativeKind(run)),foot,node("time",time(run.createdAt)))
   el.append(body)
   return el
 }
@@ -690,7 +692,7 @@ function filterBoard(filterChanged = false) {
     return match(c.title,flow(c),crew.map(n => names[n] || n))
   })
   const native = !words.length ? state.native : state.native?.filter(r =>
-    match(r.title, "Native swarm", r.workers.map(w => w.name)))
+    match(r.title, nativeKind(r), r.workers.map(w => w.name)))
   const size = cards.length + (native?.length || 0)
   $("matches").textContent = !words.length ? "" : size ? String(size) + " found" : "No matches"
   updateBoard({cards,native,runner:state.runner},{filterChanged})
