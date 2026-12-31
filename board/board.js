@@ -235,8 +235,9 @@ function show(title, ...content) {
   if (!detail.open) detail.showModal()
   detail.scrollTop = 0
 }
+let queueOrigin
 function closeDetail() {
-  if (viewing?.native) history.replaceState(null, "", "#runs")
+  if (viewing?.native) history.replaceState(null, "", queueOrigin ? "/" : "#runs")
   detail.close()
 }
 $("dismiss").onclick = detail.oncancel = closeDetail
@@ -245,6 +246,13 @@ detail.onclose = () => {
   viewing = null
   $("content").replaceChildren()
   $("actions").replaceChildren()
+  if (queueOrigin) {
+    const { key, index } = queueOrigin
+    queueOrigin = null
+    const rows = [...$("decisions").children]
+    const target = rows.find(el => el.dataset.key === key) || rows[Math.min(index, rows.length - 1)] || $("add")
+    target.focus({ preventScroll: true })
+  }
 }
 async function perform(fn, error = "warning") {
   if (busy) return
@@ -356,11 +364,10 @@ window.addEventListener("appinstalled", () => { installPrompt = null; dismissPin
 $("skip-pin").onclick = dismissPin
 $("pin").onclick = () => $("devices").click()
 $("devices").onclick = () => {
-  const url = (state.host ? state.remoteUrl : location.origin) || location.origin
-  const privateLink = !state.host || state.remoteUrl
-  show("Devices", node("strong", privateLink ? "Private board link" : "On this computer"),
-    hint(privateLink ? "Open this link on a paired device connected to Tailscale." : "Run orchestrino open to return to this board."),
-    node("code", url), action("Copy board link", () => copy(url)))
+  const url = state.host ? state.remoteUrl : location.origin
+  show("Devices", node("strong", url ? "Private board link" : "On this computer"),
+    hint(url ? "Open this link on a paired device connected to Tailscale." : "Run orchestrino open to return to this board."))
+  if (url) $("content").append(node("code", url), action("Copy board link", () => copy(url)))
   if (!installed()) {
     if (installPrompt) {
       $("content").append(action("Install Orchestrino", async () => {
@@ -796,8 +803,9 @@ function attention() {
   more.hidden = items.length <= 3
   more.textContent = expandedQueue ? "Show less" : "Show all " + items.length
   more.setAttribute("aria-expanded", String(expandedQueue))
-  queue.replaceChildren(...items.slice(0, expandedQueue ? items.length : 3).map(item => {
+  queue.replaceChildren(...items.slice(0, expandedQueue ? items.length : 3).map((item, index) => {
     const row = action(undefined, async () => {
+      queueOrigin = { key: item.key, index }
       if (item.native) await openNative(item.id)
       else await openRun(item.id)
       if (!item.review && (viewing?.native === item.id || viewing?.id === item.id) && !$("detail-error").textContent) inspected(item.key)
