@@ -340,7 +340,7 @@ fn pump(
     mode: Mode,
     mut consume: impl FnMut(&[u8], &mpsc::Sender<Vec<u8>>) -> Result<bool, String>,
 ) -> Result<(), String> {
-    check(deadline, cancelled)?;
+    let _slot = crate::resources::acquire(|| check(deadline, cancelled))?;
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(cmd, 0);
     #[cfg(windows)]

@@ -320,3 +320,51 @@ fn no_arena_judgment_with_only_one_proposal() {
     assert!(fx.cli("run", ARENA, true).contains("partial"));
     assert!(!fx.calls().contains("synthesize"));
 }
+
+#[test]
+fn independent_hosts_share_slots_and_waiting_can_resume() {
+    let fx = Fixture::new();
+    let run = |op: &str| {
+        let mut cmd = fx.command(op);
+        cmd.env("ORCHESTRINO_MAX_PROCESSES", "1");
+        cmd
+    };
+    let status = || String::from_utf8(run("resources").output().unwrap().stdout).unwrap();
+    assert!(status().contains("0/1"));
+    let lock = fs::File::open(fx.0.path().join(".local/share/orchestrino/slots/0")).unwrap();
+    lock.try_lock().unwrap();
+    assert!(status().contains("1/1"));
+    let mut child = run("preview")
+        .arg(SWARM)
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    thread::sleep(Duration::from_millis(160));
+    assert!(child.try_wait().unwrap().is_none());
+    drop(lock);
+    assert!(child.wait().unwrap().success());
+    assert!(fx.calls().is_empty());
+    assert!(status().contains("0/1"));
+    assert!(!fx
+        .command("resources")
+        .env("ORCHESTRINO_MAX_PROCESSES", "0")
+        .output()
+        .unwrap()
+        .status
+        .success());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn low_headroom_blocks_work_before_dispatch() {
+    let fx = Fixture::new();
+    let result = fx
+        .command("run")
+        .arg(SWARM)
+        .env("ORCHESTRINO_RESERVE_MIB", "1048576")
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Low memory"));
+    assert!(fx.calls().is_empty());
+}
