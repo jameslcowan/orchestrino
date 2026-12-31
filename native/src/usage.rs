@@ -524,3 +524,56 @@ fn render(report: &Report) -> String {
 pub fn snapshot() -> String {
     render(&collect())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hard_limits_and_missing_reset_are_independent() {
+        let rows = claude_rows(
+            &json!({"subscription_type":"max","rate_limits_available":true,"rate_limits":{
+                "five_hour":{"utilization":41,"utilization_precise":41.2,"resets_at":"2100-01-01T03:00:00.000000+03:00"},
+                "seven_day":{"utilization":100,"utilization_precise":99.9},
+                "seven_day_opus":{"utilization":0},
+                "model_scoped":[{"display_name":"Fable","utilization":6},{"display_name":"Opus","utilization":25},{"display_name":"PRIVATE","utilization":13}]
+            }}),
+        );
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[0]["left"], 58.8);
+        assert_eq!(rows[0]["reset"], 4_102_444_800_000i64);
+        assert_eq!(rows[1]["left"], 0.);
+        assert!(rows[1]["reset"].is_null());
+        assert_eq!(rows[2]["left"], 100.);
+        assert_eq!(rows[3]["period"], "Fable 7d");
+        let windows = codex(
+            &json!({"primary":{"usedPercent":-1,"resetsAt":4102444800i64},
+            "secondary":{"usedPercent":20,"resetsAt":"2000-01-01T00:00:00Z"}}),
+        );
+        for w in windows {
+            assert!(w["left"].is_null() && w["reset"].is_number())
+        }
+        assert!(grok(&json!({"config":{"creditUsagePercent":25}})).is_none());
+        let native=grok(&json!({"config":{"creditUsagePercent":25,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY"}}})).unwrap();
+        assert_eq!(native["left"], 75.);
+        assert!(native["reset"].is_null());
+    }
+
+    #[test]
+    fn cold_plugin_fills_only_unblocked_gaps() {
+        let mut plans: Plans = models::NAMES.into_iter().map(|n| (n, vec![])).collect();
+        let row = |n| json!([{"period":"monthly","left":n,"detail":"PRIVATE","extra":23,"source":"PRIVATE"}]);
+        let blocked = Fixes::from([("copilot".into(), "Sign in".into())]);
+        fill(&mut plans, &json!({"output":{"neon":row(88)}}), None);
+        fill(
+            &mut plans,
+            &json!({"output":{"neon":row(11),"grok":row(43),"copilot":row(76)}}),
+            Some(&blocked),
+        );
+        assert_eq!(plans["neon"][0]["left"], 88.);
+        assert_eq!(plans["grok"][0]["left"], 43.);
+        assert!(plans["copilot"].is_empty());
+        assert!(!json!(plans).to_string().contains("PRIVATE"));
+        assert_eq!(number(Some(1000123)), "1,000,123");
+    }
+}
