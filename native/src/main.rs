@@ -1,5 +1,8 @@
 //! Orchestrino's native runtime. Resolve trusted package files beside the
 //! executable, never via a project path supplied by the calling client.
+mod engine;
+mod journal;
+mod policy;
 mod process;
 use serde_json::{json, Value};
 use std::{
@@ -60,6 +63,9 @@ fn rpc(message: Value, until: Instant, cancel: &AtomicBool) -> Outcome<Value> {
         .ok_or("Missing adapter reply.".into())
 }
 
+fn handle(name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
+    engine::route(name, args, cancel)
+}
 fn cli(args: &[String]) -> Outcome<String> {
     let (op, rest) = args
         .split_first()
@@ -69,7 +75,7 @@ fn cli(args: &[String]) -> Outcome<String> {
     match op {
         "--version" | "-V" => Ok(env!("CARGO_PKG_VERSION").into()),
         "--help" | "-h" | "help" => {
-            Ok("orchestrino usage | status | doctor | setup | connect".into())
+            Ok("orchestrino harnesses | lead [id|host] | preview REQUEST | run REQUEST\n            swarm TASK | arena TASK | team OPTIONS | usage | status | doctor | setup | connect".into())
         }
         "usage" => rpc(
             json!({"action":"usage"}),
@@ -79,6 +85,16 @@ fn cli(args: &[String]) -> Outcome<String> {
         .as_str()
         .map(str::to_owned)
         .ok_or("Invalid usage response.".into()),
+        "harnesses"=>handle("orchestrino_status",&json!({"native":true}),&cancel),
+        "lead"=>engine::lead(rest,&cancel),
+        "team"=>handle("orchestrino_team",&json!({"request":format!("/team {}",rest.join(" "))}),&cancel),
+        "run"|"preview"|"swarm"|"arena"=>{
+            let request=match op{
+                "swarm"|"arena"=>format!("Run a native {op} {}",rest.join(" ")),
+                _=>rest.join(" ")
+            };
+            handle("orchestrino_run",&json!({"request":request,"dryRun":op=="preview"}),&cancel)
+        }
         "setup" | "doctor" | "connect" | "status" => {
             let status = Command::new(node()?)
                 .arg(root()?.join("bridge/index.mjs"))
