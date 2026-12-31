@@ -205,20 +205,35 @@ pub fn run_lines(
     cancelled: &AtomicBool,
     mut on_line: impl FnMut(&[u8]),
 ) -> Result<(), String> {
+    try_lines(cmd, input, deadline, cancelled, |line| {
+        on_line(line);
+        Ok(())
+    })
+}
+
+// Invalid or disallowed frames must stop a turn immediately.
+pub fn try_lines(
+    cmd: &mut Command,
+    input: &[u8],
+    deadline: Instant,
+    cancelled: &AtomicBool,
+    mut on_line: impl FnMut(&[u8]) -> Result<(), String>,
+) -> Result<(), String> {
     let mut line = Vec::new();
-    run_chunks(cmd, input, deadline, cancelled, |chunk| {
+    pump(cmd, input, deadline, cancelled, Mode::Run, |chunk, _| {
         for part in chunk.split_inclusive(|&b| b == b'\n') {
             if let Some(text) = part.strip_suffix(b"\n") {
                 line.extend_from_slice(text);
-                on_line(line.strip_suffix(b"\r").unwrap_or(&line));
+                on_line(line.strip_suffix(b"\r").unwrap_or(&line))?;
                 line.clear();
             } else {
                 line.extend_from_slice(part);
             }
         }
+        Ok(false)
     })?;
     if !line.is_empty() {
-        on_line(&line)
+        on_line(&line)?
     }
     Ok(())
 }
