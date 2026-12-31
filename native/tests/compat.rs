@@ -9,7 +9,7 @@ fn compat_inspects_help_only_and_keeps_raw_output_private() {
         &bin,
         r#"#!/bin/sh
 [ "$*" = 'exec --help' ] && [ "$HOME" != "$PATH" ] && [ -z "$OPENAI_API_KEY" ] || exit 1
-echo 'private --sandbox-extra --ignore-user-config --no-read-memories --no-subagents'
+echo 'private --sandbox-extra --ignore-user-config --no-read-memories --no-subagents' >&2
 "#,
     )
     .unwrap();

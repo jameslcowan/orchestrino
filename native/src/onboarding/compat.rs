@@ -62,15 +62,14 @@ pub(super) fn inspect(cancel: &AtomicBool) -> Outcome<String> {
                 cmd.env(key, value);
             }
         }
-        let output = process::run(
+        let output = process::inspect_metadata(
             cmd.args(args).arg("--help"),
-            &[],
             Instant::now() + Duration::from_secs(4),
             cancel,
+            |text| (!text.is_empty()).then(|| missing(text, flags)),
         );
         let status = match output {
-            Ok(bytes) if !bytes.is_empty() => {
-                let absent = missing(&String::from_utf8_lossy(&bytes), flags);
+            Ok(Some(absent)) => {
                 if absent.is_empty() {
                     "flags listed".into()
                 } else {

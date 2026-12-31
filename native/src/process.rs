@@ -286,23 +286,24 @@ pub fn try_lines(
     Ok(())
 }
 
-// Login metadata can land on stderr (e.g. codex login status). Only the
-// predicate sees diagnostics, and only when checking login without a prompt.
-pub fn verify_login(
+// Local sign-in checks and --help may use stderr. Only inspect bounded
+// metadata here. Never surface raw CLI output or use this for prompts.
+pub fn inspect_metadata<T>(
     cmd: &mut Command,
     deadline: impl Into<Deadline>,
     cancelled: &AtomicBool,
-    accept: impl FnOnce(&str) -> bool,
-) -> Result<bool, String> {
+    inspect: impl FnOnce(&str) -> T,
+) -> Result<T, String> {
     let mut bytes = Vec::new();
-    pump(cmd, &[], deadline, cancelled, Mode::Login, |chunk, _| {
+    pump(cmd, &[], deadline, cancelled, Mode::Metadata, |chunk, _| {
         if bytes.len() + chunk.len() > 65536 {
-            return Err("Login response too large.".into());
+            return Err("Client metadata too large.".into());
         }
         bytes.extend_from_slice(chunk);
         Ok(false)
     })?;
-    Ok(std::str::from_utf8(&bytes).is_ok_and(|s| accept(s.trim())))
+    let text = std::str::from_utf8(&bytes).map_err(|_| "Invalid client metadata.")?;
+    Ok(inspect(text.trim()))
 }
 
 // Send notifications and one request at a time. Never wait for a long-lived
@@ -377,7 +378,7 @@ enum Mode<'a> {
     Tailnet,
     Run,
     Lines(&'a mut Option<Timeout>),
-    Login,
+    Metadata,
     Rpc,
 }
 
@@ -421,7 +422,7 @@ fn pump(
     let child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(if matches!(mode, Mode::Login) {
+        .stderr(if matches!(mode, Mode::Metadata) {
             Stdio::piped()
         } else {
             Stdio::null()

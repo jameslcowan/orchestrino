@@ -66,7 +66,7 @@ impl Client<'_> {
     pub(super) fn verify(&self) -> Result<()> {
         match self.bin {
             "codex" => {
-                let session = process::verify_login(
+                let session = process::inspect_metadata(
                     self.command("codex")?.args(["login", "status"]),
                     self.check_deadline(),
                     self.cancel,
@@ -103,7 +103,7 @@ impl Client<'_> {
             }
             "copilot" => {
                 self.inspect("copilot", &["--no-auto-update", "--version"])?;
-                let oauth = process::verify_login(
+                let oauth = process::inspect_metadata(
                     self.command("gh")?.args([
                         "auth",
                         "status",
