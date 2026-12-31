@@ -23,7 +23,7 @@ Run `node bridge/index.mjs harnesses` to check sign-ins. Named teams require eve
 | Codex | ChatGPT allowance without extra credits |
 | Copilot | GitHub CLI OAuth, premium quota and overages off |
 | Antigravity (`agy`) | Google OAuth with Gemini quota |
-| Grok Build (`grok`) | Native plan login with pay-as-you-go off |
+| Grok Build (`grok`) | Unified SuperGrok via grok.com, allowance remaining, no prepaid balance, on-demand spend or auto top-up |
 
 Only the host applies and tests changes. Send up to 12 sanitized inline `{path, text}` excerpts (128 KiB total). Built-ins use read-only temporary copies or inline data. The bridge removes staged files. OpenCode archives sessions. [Google's Ultra pilot](https://opencode.ai/docs/providers/#google) permits logging and human review.
 

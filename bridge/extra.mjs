@@ -12,6 +12,32 @@ const agyFlags = ["--no-server", "--settings", JSON.stringify({
 })]
 const neon = "gemini-4-neon-medium"
 
+// The shell route has no "grok usage --json". Ask the CLI for the same ACP
+// metadata as /usage, without opening a session or sending a model prompt.
+async function grokBilling(proc) {
+  const methods = ["initialize", "_x.ai/billing", "_x.ai/auto-topup-rule"]
+  const replies = []
+  const send = (id, params = {}) => proc.child.stdin.write(JSON.stringify({
+    jsonrpc: "2.0", id, method: methods[id - 1], params,
+  }) + "\n")
+  createInterface({ input: proc.child.stdout }).on("line", line => {
+    try {
+      const { id, result, error } = JSON.parse(line)
+      if (id == null) return // notifications
+      if (id !== replies.length + 1 || error || !result || typeof result !== "object" || Array.isArray(result)) throw Error()
+      replies.push(result)
+      if (id < methods.length) send(id + 1)
+      else proc.child.stdin.end()
+    } catch {
+      proc.child.kill("SIGKILL")
+    }
+  })
+  send(1, { protocolVersion: 1, clientCapabilities: {} })
+  await proc
+  if (replies.length !== 3 || replies[0].protocolVersion !== 1) throw Error()
+  return replies
+}
+
 // Run the same checks again at dispatch. Neither CLI receives provider keys,
 // project config, or task text in argv. Only the CLIs access their own login.
 async function invoke(cli, signal, directory, job) {
@@ -38,7 +64,7 @@ async function invoke(cli, signal, directory, job) {
     proc.child.stdin.end()
     return (await proc).stdout
   }
-  let reason = grok ? "Grok Build subscription unverified. Run grok login and check grok usage --json."
+  let reason = grok ? "Grok Build subscription unverified. Run grok login and check /usage inside Grok."
     : "Antigravity subscription unverified. Run agy login with Google OAuth and check agy models."
   try {
     if (grok) {
@@ -46,14 +72,19 @@ async function invoke(cli, signal, directory, job) {
       if (info.loginPolicy?.apiKeyAuthDisabled !== true || info.loginPolicy.authProviderCommand ||
           [info.hooks, info.mcpServers, info.plugins].some(list => !Array.isArray(list) || list.length))
         throw Error()
-      const usage = JSON.parse(await inspect("usage", "--json"))
-      if (usage.status !== "ok" || !usage.plan || usage.partialFailure != null) throw Error()
-      if (!Number.isFinite(usage.usedPercent) || usage.usedPercent < 0 || usage.usedPercent >= 100) {
-        reason = "Grok Build needs remaining plan allowance. Check grok usage --json."
+      if (!/^You are logged in with grok\.com\.$/m.test(await inspect("models"))) throw Error()
+      const [, billing, topup] = await grokBilling(call(["agent", "--no-leader", "stdio"]))
+      const c = billing.config
+      if (!/^supergrok(?:[ _-]|$)/i.test(billing.subscription_tier) || c?.isUnifiedBillingUser !== true) throw Error()
+      if (!Number.isFinite(c.creditUsagePercent) || c.creditUsagePercent < 0 || c.creditUsagePercent >= 100) {
+        reason = "Grok Build needs remaining plan allowance. Check /usage inside Grok."
         throw Error()
       }
-      if (usage.payAsYouGo?.mode !== "disabled") {
-        reason = "Disable Grok Build pay-as-you-go and confirm disabled in grok usage --json."
+      // An empty auto-topup response means no rule. Reject ambiguous schemas.
+      if (c.prepaidBalance?.val !== 0 || (c.onDemandCap !== undefined && c.onDemandCap?.val !== 0) ||
+          (billing.on_demand_enabled !== undefined && billing.on_demand_enabled !== false) ||
+          (Object.keys(topup).length && topup.rule?.enabled !== false)) {
+        reason = "Grok Build needs no prepaid balance, pay-as-you-go or auto top-up. Check /usage inside Grok."
         throw Error()
       }
     } else {

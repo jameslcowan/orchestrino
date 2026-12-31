@@ -5,6 +5,9 @@ import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { extra } from "../bridge/extra.mjs"
 
+const plan = { isUnifiedBillingUser: true, creditUsagePercent: 20, prepaidBalance: { val: 0 } }
+const billing = changes => JSON.stringify({ config: { ...plan, ...changes }, subscription_tier: "SuperGrok Plus" })
+
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "orchestrino-native-"))
   const before = process.env
@@ -32,7 +35,17 @@ function fixture(t) {
       assert.equal(process.env.GROK_DISABLE_API_KEY_AUTH, "1")
       assert.notEqual(process.env.HOME, __dirname)
       assert.equal(process.env.GROK_AUTH_PATH, __dirname + "/.grok/auth.json")
-      if (args[0] === "inspect" || args[0] === "usage") return console.log(get(args[0]))
+      if (args[0] === "inspect" || args[0] === "models") return console.log(get(args[0]))
+      if (args[0] === "agent") {
+        assert.deepEqual(args, ["agent", "--no-leader", "stdio"])
+        const methods = ["initialize", "_x.ai/billing", "_x.ai/auto-topup-rule"]
+        return require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
+          const { id, method } = JSON.parse(line)
+          assert.equal(method, methods[id - 1])
+          const result = id === 1 ? { protocolVersion: 1 } : JSON.parse(get(id === 2 ? "billing" : "topup"))
+          console.log(JSON.stringify({ jsonrpc: "2.0", id, result }))
+        })
+      }
       assert.equal(option("--deny"), "*")
       assert.equal(option("--tools"), "read_file")
       assert.equal(option("--disallowed-tools"), "read_file,Agent")
@@ -66,7 +79,9 @@ function fixture(t) {
   ] } } }))
   put("login", "Signed in as SECRET (Google OAuth).")
   put("inspect", JSON.stringify({ loginPolicy: { apiKeyAuthDisabled: true }, hooks: [], plugins: [], mcpServers: [] }))
-  put("usage", JSON.stringify({ status: "ok", plan: "Pro", usedPercent: 20, payAsYouGo: { mode: "disabled" } }))
+  put("models", "You are logged in with grok.com.")
+  put("billing", billing())
+  put("topup", "{}")
   return { put, calls: () => readFileSync(join(dir, "calls"), "utf8"),
     job: { directory: dir, prompt: "SECRET", files: [{ path: "a.md", text: "inline excerpt" }] } }
 }
@@ -95,10 +110,21 @@ test("recheck at dispatch blocks keys, paid overages, login changes and cancella
   await assert.rejects(agy.run(job), /remaining Gemini/)
   put("login", "Signed in as SECRET (API Key).")
   await assert.rejects(agy.run(job), /subscription unverified/)
-  put("usage", JSON.stringify({ status: "ok", plan: "Pro", usedPercent: 20, payAsYouGo: { mode: "unlimited" } }))
-  await assert.rejects(grok.run(job), /pay-as-you-go/)
-  put("usage", JSON.stringify({ status: "apiKey" }))
+  for (const config of [{ onDemandCap: { val: 10 } }, { prepaidBalance: { val: 3 } }, { prepaidBalance: null }]) {
+    put("billing", billing(config))
+    await assert.rejects(grok.run(job), /pay-as-you-go/)
+  }
+  put("billing", billing({ creditUsagePercent: 100 }))
+  await assert.rejects(grok.run(job), /remaining plan/)
+  put("billing", billing())
+  for (const rule of [{ rule: { enabled: true } }, { raw: "SECRET" }]) {
+    put("topup", JSON.stringify(rule))
+    await assert.rejects(grok.run(job), /auto top-up/)
+  }
+  put("topup", "{}")
+  put("models", "You are using XAI_API_KEY.")
   await assert.rejects(grok.run(job), /subscription unverified/)
+  put("models", "You are logged in with grok.com.")
   put("inspect", JSON.stringify({ loginPolicy: { apiKeyAuthDisabled: false } }))
   await assert.rejects(grok.run(job), /subscription unverified/)
   process.env.GEMINI_API_KEY = process.env.XAI_API_KEY = "SECRET"
