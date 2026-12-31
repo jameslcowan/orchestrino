@@ -78,7 +78,7 @@ for (const name of ["theme.js","lanes.js","notify.js","sw.js","manifest.webmanif
     name.endsWith(".png") ? "image/png" : "application/manifest+json"])
 
 const local = "http://127.0.0.1:4727"
-function tailnet() {
+export function tailnet() {
   const status = JSON.parse(execFileSync("tailscale",["status","--json"],{ encoding:"utf8",timeout:5000 }))
   const dns = status.Self?.DNSName?.replace(/\.$/,"")
   const login = status.User?.[status.Self?.UserID]?.LoginName

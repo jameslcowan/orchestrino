@@ -1,5 +1,6 @@
 //! Orchestrino's native runtime. Resolve trusted package files beside the
 //! executable, never via a project path supplied by the calling client.
+mod board;
 mod engine;
 mod journal;
 mod mcp;
@@ -74,10 +75,12 @@ fn cli(args: &[String]) -> Outcome<String> {
         .unwrap_or(("help", &[]));
     let cancel = AtomicBool::new(false);
     match op {
+        "board" => board::run(rest).map(|_|String::new()),
+        "pair" | "remote" if rest.is_empty()=> board::run(args).map(|_|String::new()),
         "mcp" if rest.is_empty() => mcp::serve().map(|_|String::new()),
         "--version" | "-V" => Ok(env!("CARGO_PKG_VERSION").into()),
         "--help" | "-h" | "help" => {
-            Ok("orchestrino mcp | harnesses | lead [id|host] | preview REQUEST | run REQUEST\n            swarm TASK | arena TASK | team OPTIONS | usage | status | doctor | setup | connect".into())
+            Ok("orchestrino mcp | harnesses | lead [id|host] | preview REQUEST | run REQUEST\n            swarm TASK | arena TASK | team OPTIONS | usage | status | doctor | setup | connect\n            board [--runner] [--tailscale] | pair | remote".into())
         }
         "usage" => rpc(
             json!({"action":"usage"}),
