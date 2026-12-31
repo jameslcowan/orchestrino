@@ -1,4 +1,4 @@
-# Orchestrino
+# <img src="docs/assets/orchestrino.png" alt="" width="46" align="center"> Orchestrino
 
 Ask your signed-in coding tools to split a task or compare solutions. Preview who gets the brief. Your current tool applies and tests the edits.
 
