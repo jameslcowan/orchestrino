@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { join, delimiter } from "node:path"
 import { homedir } from "node:os"
+import { fileURLToPath } from "node:url"
 import { serve } from "./mcp.mjs"
 import { routes, report } from "./guard.mjs"
 import { teamCommand } from "../core/preferences.mjs"
@@ -11,7 +12,7 @@ import { onboarding } from "./onboarding.mjs"
 
 process.env.PATH = [join(homedir(), ".local", "bin"), process.env.PATH, join(homedir(), ".grok", "bin")].filter(Boolean).join(delimiter)
 
-async function handle(name, args, signal) {
+export async function handle(name, args, signal) {
   if (name === "orchestrino_status" && args.walkthrough)
     return onboarding("walkthrough", [], signal)
   if (name === "orchestrino_status" && args.native)
@@ -39,23 +40,27 @@ async function handle(name, args, signal) {
   return runTeam(task, run, signal)
 }
 
-const [command, ...text] = process.argv.slice(2)
-if (command === "mcp") serve(handle)
-else if (["status", "harnesses", "preview", "run", "team", "setup", "doctor", "connect"].includes(command)) {
-  try {
-    const name = { status: "orchestrino_status", harnesses: "orchestrino_status", team: "orchestrino_team" }[command] || "orchestrino_run"
-    if (command === "team") text.unshift("/team")
-    const stop = new AbortController()
-    for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(name, () => stop.abort())
-    const result = ["setup", "doctor", "connect"].includes(command)
-      ? await onboarding(command, text, stop.signal)
-      : await handle(name, { request: text.join(" "), dryRun: command === "preview", native: command === "harnesses" }, stop.signal)
-    if (result) console.log(result)
-  } catch (err) {
-    console.error(err.message)
-    process.exitCode = 1
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main()
+
+async function main() {
+  const [command, ...text] = process.argv.slice(2)
+  if (command === "mcp") serve(handle)
+  else if (["status", "harnesses", "preview", "run", "team", "setup", "doctor", "connect"].includes(command)) {
+    try {
+      const name = { status: "orchestrino_status", harnesses: "orchestrino_status", team: "orchestrino_team" }[command] || "orchestrino_run"
+      if (command === "team") text.unshift("/team")
+      const stop = new AbortController()
+      for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(name, () => stop.abort())
+      const result = ["setup", "doctor", "connect"].includes(command)
+        ? await onboarding(command, text, stop.signal)
+        : await handle(name, { request: text.join(" "), dryRun: command === "preview", native: command === "harnesses" }, stop.signal)
+      if (result) console.log(result)
+    } catch (err) {
+      console.error(err.message)
+      process.exitCode = 1
+    }
+  } else {
+    console.error('Usage: node bridge/index.mjs setup | doctor | connect [client] | mcp | team [options] | status | harnesses | preview "request" | run "request"')
+    process.exitCode = 2
   }
-} else {
-  console.error('Usage: node bridge/index.mjs setup | doctor | connect [client] | mcp | team [options] | status | harnesses | preview "request" | run "request"')
-  process.exitCode = 2
 }

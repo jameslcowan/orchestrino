@@ -88,7 +88,7 @@ export function harnesses() {
   const trusted = st => st?.uid === process.getuid() && !(st.mode & 0o022)
   const root = lstatSync(dir, { throwIfNoEntry: false })
   const registry = new Map(builtins.map(w => [w.id, w]))
-  if (root?.isDirectory() && trusted(root)) for (const id of readdirSync(dir).sort()) {
+  if (typeof process.getuid === "function" && root?.isDirectory() && trusted(root)) for (const id of readdirSync(dir).sort()) {
     if (!/^[a-z][a-z0-9-]{0,39}$/.test(id) || registry.has(id) || aliases.has(id)) continue
     const file = join(dir, id), st = lstatSync(file, { throwIfNoEntry: false })
     if (st?.isFile() && trusted(st) && (st.mode & 0o100)) registry.set(id, localAdapter(id, file))

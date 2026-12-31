@@ -7,7 +7,7 @@ export { nativePlan } from "./harnesses.mjs"
 
 // Accept sanitized text from the host, never a path to read from its machine.
 // Keep files under inputs/ so none can act as a workspace configuration file.
-function stage(directory, files) {
+export function stage(directory, files) {
   if (!Array.isArray(files) || files.length > 12) throw Error("Supply at most 12 source excerpts.")
   let bytes = 0
   return files.map(file => {
