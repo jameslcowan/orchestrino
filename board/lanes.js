@@ -111,7 +111,11 @@ export function kanban(rail, tabs, create, draw, announce) {
     }
   }
   rail.addEventListener("scroll",locate,{passive:true})
-  rail.addEventListener("pointerdown",() => { requested = null; cancel() })
+  const held = new Set()
+  rail.addEventListener("pointerdown",e => { held.add(e.pointerId); requested = null; cancel() })
+  for (const event of ["pointerup","pointercancel"])
+    window.addEventListener(event,e => held.delete(e.pointerId),true)
+  window.addEventListener("blur",() => held.clear())
   window.addEventListener("scroll", e => {
     if (e.target !== document && !rail.contains(e.target)) return
     movingUntil = performance.now()+130
@@ -159,7 +163,7 @@ export function kanban(rail, tabs, create, draw, announce) {
     const focus = document.activeElement, focused = focus?.closest("article")
     const action = focus?.className
     const showing = !filterChanged && rail.clientWidth && !document.hidden && !document.querySelector("dialog[open]")
-    const motion = showing && !reduced.matches && typeof rail.animate === "function" && performance.now() > movingUntil
+    const motion = showing && !held.size && !reduced.matches && typeof rail.animate === "function" && performance.now() > movingUntil
     const progress = []
     for (const [i,group] of groups.entries()) {
       for (const item of group) {
@@ -196,9 +200,16 @@ export function kanban(rail, tabs, create, draw, announce) {
           neighbors.set(el,el.offsetTop)
       }
     }
-    for (const [key,{card}] of entries) if (next.get(key)?.card !== card) {
+    for (const [key,{card,i}] of entries) if (next.get(key)?.card !== card) {
+      const replacement = next.get(key)
+      // Worker progress can redraw a destination mid-flight. Preserve its timeline.
+      if (motion && replacement?.i === i) {
+        for (const animation of playing.keys()) if (animation.effect?.target === card)
+          animation.effect.target = replacement.card
+        card.remove()
+        continue
+      }
       card.remove()
-      // Never stop an unrelated card's flight because a worker sent progress.
       const ghost = ghosts.get(key)
       if (ghost) {
         ghost.getAnimations().forEach(a => a.cancel())
@@ -218,9 +229,9 @@ export function kanban(rail, tabs, create, draw, announce) {
         if (card !== before) list.insertBefore(card, before)
         else before = before.nextElementSibling
       }
-      if (filterChanged) list.scrollTop = 0
-      else if (offsets[i] && list.scrollTop !== offsets[i]) list.scrollTop = offsets[i]
     }
+    for (const [i,{list}] of lanes.entries())
+      if (filterChanged || offsets[i]) list.scrollTop = filterChanged ? 0 : offsets[i]
     if (filterChanged) initial = [0,1,2,3].find(i => groups[i].length)
     else if (!entries.size || initial != null) initial = [1,2,0,3].find(i => groups[i].length)
     entries = next
