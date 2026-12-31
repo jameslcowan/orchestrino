@@ -2,6 +2,8 @@
 import { join, delimiter } from "node:path"
 import { homedir } from "node:os"
 import { fileURLToPath } from "node:url"
+import { existsSync } from "node:fs"
+import { spawn } from "node:child_process"
 import { serve } from "./mcp.mjs"
 import { routes, report } from "./guard.mjs"
 import { teamCommand } from "../core/preferences.mjs"
@@ -44,7 +46,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) await main()
 
 async function main() {
   const [command, ...text] = process.argv.slice(2)
-  if (command === "mcp") serve(handle)
+  if (command === "mcp") {
+    // Preserve existing client registrations. A checkout never overrides an installed tool.
+    const app = join(homedir(), ".local/share/orchestrino/app")
+    const binary = join(app, "orchestrino")
+    if (import.meta.dirname !== join(app,"bridge") || !existsSync(binary)) return serve(handle)
+    const child = spawn(binary, ["mcp"], {stdio:"inherit"})
+    for (const sig of ["SIGINT","SIGTERM","SIGHUP"]) process.once(sig, () => child.kill(sig))
+    child.once("error", () => { process.exitCode = 1 })
+    child.once("exit", code => { process.exitCode = code ?? 1 })
+  }
   else if (["status", "harnesses", "preview", "run", "team", "setup", "doctor", "connect"].includes(command)) {
     try {
       const name = { status: "orchestrino_status", harnesses: "orchestrino_status", team: "orchestrino_team" }[command] || "orchestrino_run"

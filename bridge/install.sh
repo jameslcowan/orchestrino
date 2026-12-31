@@ -18,6 +18,18 @@ src=() dst=() hosts=() missing=()
 add() { src+=("$1"); dst+=("$2"); }
 for f in bridge/{index,team,guard,login,mcp,opencode,native,claude,native-opencode,extra,peers,harnesses,results,onboarding}.mjs core/{intent,routing,team,preferences}.mjs; do add "$f" "$app/$f"; done
 add bridge/orchestrino "$launcher"
+native=false
+if [[ ${ORCHESTRINO_NATIVE:-} == 1 || -e $app/orchestrino ]] ||
+  { [[ -f $receipt ]] && grep -Fq "  $app/orchestrino" "$receipt"; }; then
+  native=true
+  for f in native/{adapter,request,board-adapter}.mjs plugins/neon-requests/{usage,quota-claude}.mjs \
+    board/{notifications,reports,runner,server,store}.mjs board/{board,lanes,notify,sw,theme}.js \
+    board/{index.html,board.css,apple-touch-icon.png,icon-192.png,icon-512.png,manifest.webmanifest,package.json,package-lock.json} \
+    docs/assets/{mark,claude,gemini,githubcopilot,grok,openai}.svg docs/assets/{dm-sans.woff2,DM-Sans-LICENSE.txt,Lobe-Icons-LICENSE.txt}; do
+    add "$f" "$app/$f"
+  done
+  add native/target/release/orchestrino "$app/orchestrino"
+fi
 if command -v opencode >/dev/null || { [[ -f $receipt ]] && grep -Fq "$oc/plugins/orchestrino/" "$receipt"; }; then
   for f in quota-{google,grok,copilot,rpc}.mjs; do add "core/$f" "$oc/plugins/core/$f"; done
   for f in guard.mjs login.mjs server.js; do add "bridge/$f" "$oc/plugins/orchestrino/$f"; done
@@ -37,7 +49,7 @@ for f in "$receipt" "$checkout" "${dst[@]}"; do
 done
 [[ ! -f $checkout || -f $receipt ]] || die "Refusing to overwrite $checkout"
 for i in "${!dst[@]}"; do
-  [[ ${1:-} == --remove || -f ${src[i]} ]] || die "Missing ${src[i]}. Use a complete checkout."
+  [[ ${1:-} == --remove || ${dst[i]} == "$app/orchestrino" || -f ${src[i]} ]] || die "Missing ${src[i]}. Use a complete checkout."
   f=${dst[i]}
   [[ -e $f ]] || continue
   if [[ -f $receipt ]]; then
@@ -57,6 +69,7 @@ for host in codex claude; do
   fi
 done
 if [[ ${1:-} == --dry-run ]]; then
+  if "$native"; then echo 'Would build and install the Rust runtime with Cargo.'; fi
   echo "Would install ${#dst[@]} files including $app and $launcher."
   echo "Would check and register missing hosts: ${hosts[*]:-none}."
   if command -v opencode >/dev/null; then echo "Would install the guard in $oc and reload OpenCode."; fi
@@ -73,6 +86,10 @@ if [[ ${1:-} == --remove ]]; then
   if command -v opencode >/dev/null; then opencode reload; fi
   exit 0
 fi
+if "$native"; then
+  command -v cargo >/dev/null || die 'Install Rust and Cargo for the native build.'
+  cargo build --manifest-path native/Cargo.toml --target-dir native/target --locked --release
+fi
 if [[ ${1:-} == --opencode ]]; then
   command -v opencode >/dev/null || die 'Install OpenCode first.'
   bash install.sh --lead
@@ -83,7 +100,7 @@ trap 'rm -rf -- "$stage"' EXIT
 pwd -P > "$stage/checkout"
 for i in "${!dst[@]}"; do
   install -m 600 "${src[i]}" "$stage/$i"
-  if [[ ${dst[i]} == "$launcher" ]]; then chmod 700 "$stage/$i"; fi
+  if [[ ${dst[i]} == "$launcher" || ${dst[i]} == "$app/orchestrino" ]]; then chmod 700 "$stage/$i"; fi
   hash=$(sha256sum < "$stage/$i")
   printf '%s  %s\n' "${hash%% *}" "${dst[i]}" >> "$stage/new"
 done

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 app="$HOME/.local/share/orchestrino/app"
+if [[ -x $app/orchestrino && ${1:-} != update && ${1:-} != repair ]]; then
+  exec "$app/orchestrino" "$@"
+fi
 case "${1:-help}" in
   update|repair)
     action=$1; shift
