@@ -6,6 +6,10 @@ mod journal;
 mod mcp;
 mod policy;
 mod process;
+mod program;
+use program::program;
+#[cfg(unix)]
+mod push;
 use serde_json::{json, Value};
 use std::{
     env,
