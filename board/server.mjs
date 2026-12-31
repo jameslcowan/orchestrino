@@ -70,7 +70,7 @@ export async function overview({ usage = usageData, verify = preflight, limits =
 
 const files = new Map([["/", ["index.html", "text/html"]], ["/board.css", ["board.css", "text/css"]],
   ["/board.js", ["board.js", "text/javascript"]], ["/type.css", ["../docs/assets/type.css", "text/css"]]])
-for (const font of ["inter", "source-serif-4"])
+for (const font of ["inter", "newsreader"])
   files.set("/" + font + ".woff2", ["../docs/assets/" + font + ".woff2", "font/woff2"])
 for (const icon of ["mark", "claude", "gemini", "githubcopilot", "grok", "openai"])
   files.set("/" + icon + ".svg", ["../docs/assets/" + icon + ".svg", "image/svg+xml"])

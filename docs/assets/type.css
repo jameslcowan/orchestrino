@@ -1,8 +1,8 @@
-/* Locally served subsets of Source Serif 4 and Inter. See the adjacent OFL notices. */
-@font-face{font-family:"Source Serif 4";src:url(source-serif-4.woff2) format("woff2");font-weight:440 680;font-display:swap}
+/* Locally served subsets of Newsreader and Inter. See the adjacent OFL notices. */
+@font-face{font-family:"Newsreader";src:url(newsreader.woff2) format("woff2");font-weight:470 680;font-display:swap}
 @font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:400 760;font-display:swap}
 :root{
-  --serif:"Source Serif 4",Georgia,"Times New Roman",serif;
+  --serif:"Newsreader",Georgia,"Times New Roman",serif;
   --sans:Inter,system-ui,sans-serif;
   --mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
   --label:560;--strong:630
