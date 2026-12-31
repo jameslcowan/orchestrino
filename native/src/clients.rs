@@ -51,6 +51,14 @@ pub fn codex_limits(until: Instant, cancel: &AtomicBool) -> Result<Value> {
     Client::new("codex", None, until, cancel)?.codex_limits()
 }
 
+fn grok_effort() -> Result<String> {
+    let value = env::var("ORCHESTRINO_GROK_EFFORT").unwrap_or_else(|_| "medium".into());
+    match value.as_str() {
+        "low" | "medium" | "high" | "xhigh" => Ok(value),
+        _ => Err("Set ORCHESTRINO_GROK_EFFORT to low, medium, high or xhigh.".into()),
+    }
+}
+
 pub fn grok_billing(until: Instant, cancel: &AtomicBool) -> Result<Value> {
     Client::new("grok", None, until, cancel)?
         .grok_metadata()

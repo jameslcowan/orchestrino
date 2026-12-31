@@ -12,7 +12,7 @@ fn fixture_clients() {
         fs::write(&p, FIXTURE).unwrap();
         fs::set_permissions(p, fs::Permissions::from_mode(0o700)).unwrap();
     }
-    for mode in ["normal", "overrides"] {
+    for mode in ["normal", "overrides", "invalid-effort", "low"] {
         let mut child = Command::new(env::current_exe().unwrap());
         child
             .args(["--exact", "clients::tests::isolated", "--nocapture"])
@@ -33,6 +33,9 @@ fn fixture_clients() {
                 child.env(key, "SECRET");
             }
         }
+        if matches!(mode, "invalid-effort" | "low") {
+            child.env("ORCHESTRINO_GROK_EFFORT", mode);
+        }
         let out = child.output().unwrap();
         assert!(
             out.status.success(),
@@ -48,13 +51,22 @@ fn isolated() {
     let Ok(mode) = env::var("ORCH_CLIENT_FIXTURE") else {
         return;
     };
-    assert!(matches!(mode.as_str(), "normal" | "overrides"));
+    assert!(matches!(
+        mode.as_str(),
+        "normal" | "overrides" | "low" | "invalid-effort"
+    ));
     let dir = env::current_dir().unwrap();
     assert_eq!(env::var_os("PATH").unwrap(), dir);
     let until = Instant::now() + Duration::from_secs(20);
     let cancel = AtomicBool::new(false);
     let ids = ["claude-code", "codex", "copilot", "grok", "antigravity"];
-    if mode == "overrides" {
+    if mode == "invalid-effort" {
+        assert!(check("grok", &dir, until, &cancel)
+            .unwrap_err()
+            .contains("ORCHESTRINO_GROK_EFFORT"));
+    } else if mode == "low" {
+        assert_eq!(grok_effort().unwrap(), "low");
+    } else if mode == "overrides" {
         for id in ids {
             let error = check(id, &dir, until, &cancel).unwrap_err();
             assert!(error.contains("override") && !error.contains("SECRET"));
@@ -173,7 +185,7 @@ case "$0 $*" in
         case "$input" in *@*) exit 26;; esac
         echo "$HOME" >> profiles
         echo answer;;
-    */grok*'--deny *'*'--no-subagents'*)
+    */grok*'--deny *'*'--no-subagents'*'--reasoning-effort medium '*)
         [ "$HOME" != "$PATH" ]
         echo "$HOME" >> profiles
         echo '{"type":"text","data":"an"}'

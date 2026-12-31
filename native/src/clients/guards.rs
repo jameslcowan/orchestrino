@@ -132,7 +132,14 @@ impl Client<'_> {
                 }
             }
             "grok" => {
-                let (billing, topup) = self.grok_metadata()?;
+                grok_effort()?;
+                let (billing, topup) = self.grok_metadata().map_err(|error| {
+                    if error == process::TIMED_OUT {
+                        "Grok sign-in or billing check timed out before model launch.".into()
+                    } else {
+                        error
+                    }
+                })?;
                 grok_allowed(&billing, &topup)?;
             }
             "agy" => self.google()?,

@@ -14,6 +14,7 @@ use std::{
 static STOP: AtomicBool = AtomicBool::new(false);
 const LIMIT: usize = 8 << 20;
 const POLL: Duration = Duration::from_millis(20);
+pub const TIMED_OUT: &str = "Timed out.";
 
 pub fn stopped() -> bool {
     STOP.load(Ordering::Relaxed)
@@ -166,7 +167,7 @@ fn check(deadline: Instant, cancelled: &AtomicBool) -> Result<(), String> {
     if cancelled.load(Ordering::Relaxed) || stopped() {
         Err("Cancelled.".into())
     } else if Instant::now() >= deadline {
-        Err("Timed out.".into())
+        Err(TIMED_OUT.into())
     } else {
         Ok(())
     }
@@ -226,22 +227,30 @@ pub fn run_lines(
     cancelled: &AtomicBool,
     mut on_line: impl FnMut(&[u8]),
 ) -> Result<(), String> {
-    try_lines(cmd, input, deadline, cancelled, |line| {
+    try_lines(cmd, input, deadline, cancelled, &mut None, |line| {
         on_line(line);
         Ok(())
     })
+}
+
+pub struct Timeout {
+    pub queued: Duration,
+    pub running: Duration,
 }
 
 // Invalid or disallowed frames must stop a turn immediately.
 pub fn try_lines(
     cmd: &mut Command,
     input: &[u8],
-    deadline: Instant,
+    deadline: impl Into<Deadline>,
     cancelled: &AtomicBool,
+    timeout: &mut Option<Timeout>,
     mut on_line: impl FnMut(&[u8]) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut line = Vec::new();
-    pump(cmd, input, deadline, cancelled, Mode::Run, |chunk, _| {
+    *timeout = None;
+    let mode = Mode::Lines(timeout);
+    pump(cmd, input, deadline, cancelled, mode, |chunk, _| {
         for part in chunk.split_inclusive(|&b| b == b'\n') {
             if let Some(text) = part.strip_suffix(b"\n") {
                 line.extend_from_slice(text);
@@ -346,9 +355,9 @@ pub fn exchange(
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Mode {
+enum Mode<'a> {
     Run,
+    Lines(&'a mut Option<Timeout>),
     Login,
     Rpc,
 }
@@ -358,13 +367,26 @@ fn pump(
     input: &[u8],
     deadline: impl Into<Deadline>,
     cancelled: &AtomicBool,
-    mode: Mode,
+    mode: Mode<'_>,
     mut consume: impl FnMut(&[u8], &mpsc::Sender<Vec<u8>>) -> Result<bool, String>,
 ) -> Result<(), String> {
     let Deadline { until, timeout } = deadline.into();
-    let _slot = crate::resources::acquire(|| check(until, cancelled))?;
+    let queued = Instant::now();
+    let _slot = crate::resources::acquire(|| check(until, cancelled)).map_err(|error| {
+        if error != TIMED_OUT {
+            return error;
+        }
+        if queued >= until {
+            return "Deadline expired before launch. Allow more time for the run.".into();
+        }
+        format!(
+            "Timed out after {:.1}s waiting for a free process slot. Use fewer workers or wait for other runs to finish.",
+            queued.elapsed().as_secs_f64()
+        )
+    })?;
     // Only the overall deadline runs while waiting for a process slot.
-    let deadline = timeout.map_or(until, |limit| until.min(Instant::now() + limit));
+    let started = Instant::now();
+    let deadline = timeout.map_or(until, |limit| until.min(started + limit));
     check(deadline, cancelled)?;
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(cmd, 0);
@@ -376,7 +398,7 @@ fn pump(
     let child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(if mode == Mode::Login {
+        .stderr(if matches!(mode, Mode::Login) {
             Stdio::piped()
         } else {
             Stdio::null()
@@ -400,13 +422,14 @@ fn pump(
     send.send(input.to_vec()).unwrap();
     let (tx, rx) = mpsc::sync_channel(2);
     let write_tx = tx.clone();
+    let rpc = matches!(mode, Mode::Rpc);
     thread::spawn(move || {
         for bytes in input_rx {
             if stdin.write_all(&bytes).is_err() {
                 let _ = write_tx.send(Err("Adapter input failed."));
                 break;
             }
-            if mode != Mode::Rpc {
+            if !rpc {
                 break;
             }
         }
@@ -440,7 +463,15 @@ fn pump(
     drain(tree.child.stdout.take().unwrap(), tx);
     let mut total = 0;
     loop {
-        check(deadline, cancelled)?;
+        if let Err(error) = check(deadline, cancelled) {
+            if let (TIMED_OUT, Mode::Lines(timing)) = (error.as_str(), mode) {
+                *timing = Some(Timeout {
+                    queued: started.duration_since(queued),
+                    running: started.elapsed(),
+                });
+            }
+            return Err(error);
+        }
         let pause = POLL.min(deadline.saturating_duration_since(Instant::now()));
         match rx.recv_timeout(pause) {
             Ok(result) => {
@@ -497,11 +528,34 @@ mod tests {
         match mode.as_str() {
             "queued" => {
                 let slot = crate::resources::acquire(|| Ok(())).unwrap();
+                let error = run(
+                    &mut adapter("ready"),
+                    &[],
+                    Instant::now() + Duration::from_millis(100),
+                    &AtomicBool::new(false),
+                )
+                .unwrap_err();
+                assert!(error.contains("waiting for a free process slot"));
                 let timeout = Duration::from_millis(300);
                 let release = thread::spawn(move || {
                     thread::sleep(timeout * 2);
                     drop(slot);
                 });
+                let mut timing = None;
+                let measuring = Instant::now();
+                let error = try_lines(
+                    &mut adapter("hang"),
+                    &[],
+                    limited(deadline(), timeout),
+                    &AtomicBool::new(false),
+                    &mut timing,
+                    |_| Ok(()),
+                )
+                .unwrap_err();
+                assert_eq!(error, TIMED_OUT);
+                let timing = timing.unwrap();
+                assert!(timing.queued >= timeout && timing.running >= timeout);
+                assert!(timing.queued + timing.running <= measuring.elapsed());
                 let probe = |limit| {
                     run(
                         &mut adapter("ready"),
@@ -615,7 +669,7 @@ mod tests {
 
     #[test]
     fn deadline_reaps_unresponsive_child() {
-        let end = Instant::now() + Duration::from_millis(100);
+        let end = limited(deadline(), Duration::from_millis(100));
         assert_eq!(
             run(&mut adapter("hang"), b"", end, &AtomicBool::new(false)).unwrap_err(),
             "Timed out."

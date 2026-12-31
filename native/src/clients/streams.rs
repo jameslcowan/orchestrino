@@ -91,6 +91,8 @@ impl Client<'_> {
                     "--disable-web-search",
                     "--max-turns",
                     "1",
+                    "--reasoning-effort",
+                    &grok_effort()?,
                     "--verbatim",
                     "--output-format",
                     "streaming-json",
@@ -150,16 +152,22 @@ impl Client<'_> {
             _ => return Err("Unknown client.".into()),
         }
         let mut output = Output::default();
+        let mut timeout = None;
         process::try_lines(
             &mut cmd,
             input.as_bytes(),
             self.until,
             self.cancel,
+            &mut timeout,
             |line| {
                 let event: Value = serde_json::from_slice(line).map_err(|_| FAILED)?;
                 output.frame(self.bin, &event, &mut on_text)
             },
-        )?;
+        )
+        .map_err(|error| match (self.bin, timeout) {
+            ("grok", Some(timing)) => output.grok_timeout(&timing),
+            _ => error,
+        })?;
         output.complete.ok_or(FAILED.into())
     }
 }
@@ -175,9 +183,26 @@ fn answer(text: Option<&str>) -> Result<String> {
 struct Output {
     draft: String,
     complete: Option<String>,
+    last_text: Option<Instant>,
 }
 
 impl Output {
+    fn grok_timeout(&self, timing: &process::Timeout) -> String {
+        let queued = timing.queued.as_secs_f64();
+        let running = timing.running.as_secs_f64();
+        let stage = if self.complete.is_some() {
+            "waiting for the client to exit".to_owned()
+        } else if let Some(last) = self.last_text {
+            format!(
+                "with an incomplete draft, {:.1}s since the last text",
+                last.elapsed().as_secs_f64()
+            )
+        } else {
+            "before the first reply text".to_owned()
+        };
+        format!("Grok timed out {stage} ({queued:.1}s queued, {running:.1}s running). Shorten the task or increase the run timeout.")
+    }
+
     fn frame(&mut self, bin: &str, e: &Value, on_text: &mut impl FnMut(&str)) -> Result<()> {
         let kind = e["type"].as_str().unwrap_or_default();
         let step = &e["step_update"];
@@ -229,7 +254,12 @@ impl Output {
                     self.complete = Some(answer(Some(&self.draft))?)
                 }
             }
-            "grok" if kind == "text" => delta = e["data"].as_str(),
+            "grok" if kind == "text" => {
+                delta = e["data"].as_str();
+                if delta.is_some_and(|s| !s.trim().is_empty()) {
+                    self.last_text = Some(Instant::now());
+                }
+            }
             "grok" if kind == "end" => {
                 if e["stopReason"] != "end_turn" {
                     return Err(FAILED.into());
@@ -254,6 +284,34 @@ impl Output {
         }
         Ok(())
     }
+}
+
+#[test]
+fn grok_timeout_reports_progress_without_repeating_the_draft() {
+    let mut output = Output::default();
+    let timing = process::Timeout {
+        queued: Duration::from_secs(3),
+        running: Duration::from_secs(27),
+    };
+    assert!(output
+        .grok_timeout(&timing)
+        .contains("before the first reply text"));
+    output
+        .frame("grok", &json!({"type":"text","data":"SECRET"}), &mut |_| {})
+        .unwrap();
+    let error = output.grok_timeout(&timing);
+    assert!(error.contains("incomplete draft") && error.contains("3.0s queued, 27.0s running"));
+    assert!(!error.contains("SECRET"));
+    output
+        .frame(
+            "grok",
+            &json!({"type":"end","stopReason":"end_turn"}),
+            &mut |_| {},
+        )
+        .unwrap();
+    assert!(output
+        .grok_timeout(&timing)
+        .contains("waiting for the client to exit"));
 }
 
 #[test]

@@ -355,7 +355,13 @@ impl Run<'_> {
             self.call(i + offset, w, "work", &job, end)
         })?;
         if !answers.iter().any(Result::is_ok) {
-            return Err("No worker completed. No fallback attempted.".into());
+            let mut summary = String::from("No worker completed. No fallback attempted.");
+            for (id, answer) in ids.iter().zip(&answers) {
+                if let Err(reason) = answer {
+                    summary.push_str(&format!("\n{id} · {reason}"));
+                }
+            }
+            return Err(summary);
         }
         if arena && answers.iter().filter(|r| r.is_ok()).count() < 2 {
             if leader.is_some() {
