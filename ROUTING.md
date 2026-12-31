@@ -99,28 +99,31 @@ Auto checks the model catalog and login metadata. Displayed quotas do not contro
 
 Use **Usage & resets** or add `#usage` to your paired board address. Each plan shows its lowest reported remaining allowance and local reset time. Tap it for other windows, source and OpenCode activity. Refresh manually or enable minute updates while the view is visible. Missing balances stay unknown and past resets need a fresh reading. The public demo uses fictional data.
 
+The board is optional. Keep the Linux host awake and connected. Use a modern browser on iOS, Android, Windows, macOS or Linux. Only the host needs the coding tools. Windows hosting is unsupported. macOS hosting is unverified.
 
-The board is optional. Both the server and the guarded runner run on your Linux host. A browser can track work and receive results without installing a coding client. Keep the host awake and connected.
+**Find** (or `/`) filters by task, workflow or agent. Escape clears the filter. Choose **Move** on an unlocked task to change columns without dragging. **Theme** follows your system unless you choose Dark or Light in this browser. Reduced motion follows your device.
 
 ### Start on the host
 
-Use Node 22.13+ with npm. Install the [bridge](bridge/README.md) for launches. Check the five subscription routes with `orchestrino status` or `/orchestrino-check` in OpenCode.
+From the checkout, use Node 24+ or a compatible older release (22.13+ or 23.4+). Basic pairing, tasks and usage need no npm install.
 
 ```sh
-npm ci --prefix board --ignore-scripts
-node board/server.mjs --runner
+node board/server.mjs
 ```
 
-Open the single-use link in the terminal and confirm your device. For a new link, run `node board/server.mjs pair` in another terminal on the same machine. The host address is [127.0.0.1:4727](http://127.0.0.1:4727/). Keep pairing links private. Stop with Ctrl+C. Omit `--runner` to disable launches while keeping the board and copyable requests.
+Open the single-use link in the terminal and confirm your device. For a new link, run `node board/server.mjs pair` in another terminal on the same machine. The host address is [127.0.0.1:4727](http://127.0.0.1:4727/). Keep pairing links private. Stop with Ctrl+C.
+
+- For QR images and background alerts, run `npm ci --prefix board --ignore-scripts` before starting the server.
+- For launches, install the [bridge](bridge/README.md), check subscriptions with `orchestrino status` and add `--runner` to the start command.
 
 If you used the old board, visit the original address in the original browser and choose **Import**. It copies cards by ID, skips duplicates and leaves your browser data intact. Browser storage belongs to its [original address](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage).
 
 ### Pair a phone
 
 1. Sign in to Tailscale with the same personal account on the host and phone. Use an untagged host with MagicDNS. Check [Tailscale HTTPS](https://tailscale.com/docs/how-to/set-up-https-certificates) before enabling it. A public certificate log records your machine’s DNS name.
-2. Run `node board/server.mjs remote` for your private address. Restart the board with `node board/server.mjs --runner --tailscale`.
+2. Run `node board/server.mjs remote` for your private address. Restart the board with `node board/server.mjs --tailscale`. Add `--runner` only if paired devices should be able to launch work.
 3. Verify that port 8443 is unused in `tailscale serve status`. In another terminal run `tailscale serve --bg --https=8443 http://127.0.0.1:4727`. Use [Serve](https://tailscale.com/docs/features/tailscale-serve) only. Do not use Funnel or publish the board on the internet.
-4. From **Devices** in your paired host browser, choose **Pair a phone**. Scan the QR code and confirm on the phone. Each invitation is valid once for 10 minutes. A new invitation replaces the previous unused code for that address.
+4. From **Devices** in your paired host browser, choose **Pair a device**. Open the private invitation or scan the optional QR code on your phone, tablet or other computer. Confirm there. Each invitation is valid once for 10 minutes. A new invitation replaces the previous unused code for that address.
 5. Use your browser’s **Install** or **Add to Home Screen** action. If the installed app has separate storage, generate another invitation and enter its code in the app. The bell enables alerts. On [iOS and iPadOS 16.4+](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), open the installed app to request push permission.
 
 Paired devices can read cards and results, spend subscription quota when the runner is enabled, and make decisions. Sessions last 30 days. Revoke a device under **Devices** on the host. To disable sharing, remove only this route with `tailscale serve --https=8443 off` and restart without `--tailscale`. Pairing the board is separate from Codex remote control.

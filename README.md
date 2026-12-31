@@ -26,6 +26,10 @@ For the OpenCode terminal, use `bash setup.sh --opencode`, then `/orchestrino-se
 
 Native workers use their own CLIs. Model teams use OpenCode connections. The bridge refuses API-key fallback. Plan limits and provider overages still apply.
 
+## Use the board
+
+Run `node board/server.mjs` on Linux and open the one-use link. Track work and resets from a [paired phone, tablet or computer](ROUTING.md#local-work-board). Launches are opt-in.
+
 ## Manage
 
 ```sh

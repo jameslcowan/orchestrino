@@ -234,10 +234,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (args[0] === "remote") {
     const {origin} = tailnet()
     console.log("Private board address",origin)
-    console.log("Start with node board/server.mjs --runner --tailscale")
+    console.log("Start with node board/server.mjs --tailscale. Add --runner to allow launches.")
     console.log("After checking port 8443 is unused in tailscale serve status, run")
     console.log("tailscale serve --bg --https=8443 http://127.0.0.1:4727")
-    console.log("Pair the host first, then open Devices and choose Pair a phone.")
+    console.log("Pair the host first, then open Devices and choose Pair a device.")
   } else if (args[0] === "pair") {
     const db = openStore()
     const {code,url} = invite(db,local)
