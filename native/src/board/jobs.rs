@@ -4,11 +4,11 @@ use super::{
     alerts,
     store::{self, now, Error, Result, CONFLICT, DAY, UNAVAILABLE},
 };
-use crate::models;
+use crate::{models, Outcome};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex, MutexGuard,
@@ -252,10 +252,11 @@ impl State {
         device: &str,
     ) -> Result<Value> {
         self.expire()?;
-        let id = data["id"].as_str().ok_or(CONFLICT)?;
+        let id = || data["id"].as_str().ok_or(CONFLICT);
         match path {
-            "/review" => self.review(id, data, device),
+            "/review" => self.review(id()?, data, device),
             "/cancel" => {
+                let id = id()?;
                 let (_, flag) = self
                     .active
                     .as_ref()
@@ -274,13 +275,14 @@ impl State {
                 let (id, cancel) = self.queue(data, device, &plan)?;
                 let target = id.clone();
                 let shared = Arc::clone(shared);
-                if thread::Builder::new().spawn(move ||{
-                    if execute(&shared,&target,&plan,&cancel).is_err() {
-                        eprintln!("Could not save board job. Check board storage and restart the host.");
+                let worker = thread::Builder::new().spawn(move || {
+                    if execute(&shared, &target, &plan, &cancel, models::diagnostics).is_err() {
+                        eprintln!("Could not save board job. Check storage and restart the host.");
                     }
-                }).is_err(){
-                    self.finish(&id,"failed",Some("Stopped before dispatch."),None)?;
-                    return Err(UNAVAILABLE)
+                });
+                if worker.is_err() {
+                    self.finish(&id, "failed", Some("Stopped before dispatch."), None)?;
+                    return Err(UNAVAILABLE);
                 }
                 Ok(json!({"id":id}))
             }
@@ -288,7 +290,13 @@ impl State {
         }
     }
 }
-fn execute(shared: &Shared, id: &str, plan: &Value, cancel: &AtomicBool) -> Result<()> {
+fn execute(
+    shared: &Shared,
+    id: &str,
+    plan: &Value,
+    cancel: &AtomicBool,
+    inspect: impl FnOnce(&[String], &AtomicBool) -> Outcome<BTreeMap<String, String>>,
+) -> Result<()> {
     let mut names = vec![];
     for agent in
         std::iter::once(&plan["lead"]).chain(plan["workers"].as_array().ok_or(UNAVAILABLE)?)
@@ -299,7 +307,24 @@ fn execute(shared: &Shared, id: &str, plan: &Value, cancel: &AtomicBool) -> Resu
         }
     }
     let stopped = || cancel.load(Ordering::Acquire);
-    let dispatched = !stopped() && models::check(&names, cancel).is_ok() && !stopped();
+    // Only a successful catalog inspection contains our local guard messages.
+    // Discard any inspection error, including subprocess stderr, at this boundary.
+    let blocked = if stopped() {
+        None
+    } else {
+        match inspect(&names, cancel) {
+            Ok(rows) if rows.is_empty() => None,
+            Ok(rows) => {
+                let mut msg = String::from("No calls made.");
+                for (name, reason) in rows {
+                    msg.push_str(&format!("\n{name} · blocked · {reason}"));
+                }
+                Some(msg)
+            }
+            Err(_) => Some("No calls made. Run orchestrino status on the host.".into()),
+        }
+    };
+    let dispatched = blocked.is_none() && !stopped();
     let answer = if dispatched {
         models::run(plan, cancel, |stage, name, status| {
             if !stopped()
@@ -321,10 +346,7 @@ fn execute(shared: &Shared, id: &str, plan: &Value, cancel: &AtomicBool) -> Resu
             "Stopped locally. Provider cancellation is unconfirmed.",
         ),
         _ if stopped() => ("cancelled", "Stopped before dispatch."),
-        _ if !dispatched => (
-            "failed",
-            "No calls made. Run the bridge status check on the host.",
-        ),
+        _ if !dispatched => ("failed", blocked.as_deref().unwrap_or("No calls made.")),
         Some(text) if text.encode_utf16().count() > 256000 => (
             "failed",
             "Result too large to review. Inspect the archived sessions on the host.",
@@ -397,6 +419,36 @@ mod tests {
         );
     }
     #[test]
+    fn blocked_team_reports_local_guidance_without_cli_errors_or_dispatch() {
+        let (_dir, shared, plan) = setup();
+        for diagnostics in [
+            Ok(BTreeMap::from([("gpt".into(), "Sign in again.".into())])),
+            Err("PRIVATE CLI STDERR".into()),
+        ] {
+            let (id, flag) = {
+                let mut state = lock(&shared).unwrap();
+                let card = preview(&mut state, &plan);
+                state.queue(&card, "host", &plan).unwrap()
+            };
+            let guard = diagnostics.is_ok();
+            execute(&shared, &id, &plan, &flag, |names, _| {
+                assert_eq!(names, ["gpt", "claude"]);
+                diagnostics
+            })
+            .unwrap();
+            let row = store::result(&lock(&shared).unwrap().db, &id).unwrap();
+            assert_eq!(row["state"], "failed");
+            assert_eq!(row["leadState"], "stopped");
+            assert!(!row.to_string().contains("PRIVATE"));
+            let message = row["error"].as_str().unwrap();
+            assert!(message.contains(if guard {
+                "gpt · blocked · Sign in again."
+            } else {
+                "orchestrino status"
+            }));
+        }
+    }
+    #[test]
     fn cancellation_expiry_and_restart_never_dispatch() {
         let (dir, shared, plan) = setup();
         let mut s = lock(&shared).unwrap();
@@ -405,7 +457,10 @@ mod tests {
         s.control(&shared, "/cancel", &json!({"id":id}), "host")
             .unwrap();
         drop(s);
-        execute(&shared, &id, &plan, &flag).unwrap();
+        execute(&shared, &id, &plan, &flag, |_, _| {
+            panic!("Cancelled before inspection")
+        })
+        .unwrap();
         let mut s = lock(&shared).unwrap();
         assert_eq!(store::result(&s.db, &id).unwrap()["state"], "cancelled");
         let task = preview(&mut s, &plan);

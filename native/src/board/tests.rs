@@ -196,6 +196,7 @@ fn local_and_mobile_pairing_and_live_cards() {
     );
     let row = live.join().unwrap()["cards"][0].clone();
     assert_eq!(row["title"], "Test board");
+    phone.request("/preview", Some(json!({})), 403);
     phone.request("/preview", Some(row), 403);
     phone.request(
         "/push",
