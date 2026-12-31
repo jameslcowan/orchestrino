@@ -188,6 +188,18 @@ input[type="text"],textarea,select{display:block;width:100%;border:1px solid var
 #alerts .on{background:var(--selected)}
 .loading #devices,.loading #alerts,.loading:not(.retry) #refresh,#usage a{display:none}
 nav{display:flex;align-items:center;gap:0 20px;margin:5px 0 0}
+#find{margin-left:auto;min-height:42px}
+#find svg{width:17px}
+kbd{font:inherit;font-size:12px;border:1px solid var(--border);padding:0 5px;border-radius:4px;color:var(--muted)}
+@media(pointer:coarse),(max-width:500px){kbd{display:none}}
+#finder{margin-top:5px;min-height:42px}
+#query{font-size:16px;min-width:0;flex:1;max-width:570px;border-radius:8px;border:1px solid var(--border);padding:8px 10px;background:var(--surface)}
+#matches{color:var(--muted);font-size:13px;margin-left:auto}
+#finder:not([hidden])~#lanes .empty{display:none}
+.move{position:relative;overflow:clip;color:var(--muted);padding:0 3px;font-size:inherit;font-weight:550;margin:0;display:inline-flex;align-items:center;min-height:38px}
+.move select{position:absolute;inset:0;opacity:0;appearance:none;min-width:0;max-width:100%;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+.move:focus-within{outline:2px solid var(--blue);border-radius:4px}
+.move:hover{color:var(--blue)}
 nav a,#usage a{text-decoration:none;font-size:14px;font-weight:550;line-height:3}
 #usage,#activity,#runs{scroll-margin:20px}
 .busy button:not(.square){pointer-events:none}

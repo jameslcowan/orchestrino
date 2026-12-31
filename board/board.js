@@ -195,7 +195,7 @@ async function api(path, body, signal, wait) {
   if (body) headers["Content-Type"] = "application/json"
   const timeout = AbortSignal.timeout(wait || path !== "/state" ? 24000 : 8000)
   const res = await fetch(path, { headers, method: body ? "POST" : "GET", body: JSON.stringify(body),
-    cache: "no-store", redirect: "error", signal: signal ? AbortSignal.any([signal,timeout]) : timeout }).catch(() => null)
+    cache: "no-store", redirect: "error", signal: signal && AbortSignal.any ? AbortSignal.any([signal,timeout]) : timeout }).catch(() => null)
   if (!res) throw Object.assign(Error("Connection interrupted. Refresh the board before trying again."), { unknown: true })
   if (res.status === 401 && state && path !== "/pair") {
     document.body.hidden = true
@@ -582,6 +582,11 @@ function request(card) {
   return start + (card.flow === "arena" ? " an arena" : " a swarm") + team + " to " + card.title +
     (card.brief ? "\n" + card.brief : "")
 }
+function moveTask(card, lane) {
+  if (locked(card) || lane === card.lane) return
+  const { title, brief, flow, lead, workers } = card
+  submit("/cards", { ...ref(card), title, brief, flow, lead, workers, lane })
+}
 function tile(card) {
   const el = node("article"), run = card.run
   el.draggable = !locked(card)
@@ -605,6 +610,17 @@ function tile(card) {
     if (state.runner) row.append(action("Preview", () => preview(card), "action preview"))
     const tools = node("div", undefined, "row tools")
     tools.append(action("Copy request", () => copy(request(card)), "copy"))
+    const move = node("label","Move","move")
+    const select = node("select",undefined,"move-task")
+    select.setAttribute("aria-label","Move " + card.title)
+    labels.forEach((name,i) => select.add(new Option(name,i,false,i === card.lane)))
+    select.onchange = () => {
+      const lane = select.selectedIndex
+      select.selectedIndex = card.lane
+      moveTask(card,lane)
+    }
+    move.append(select)
+    tools.append(move)
     if (run) row.append(action(status(run), () => openRun(run.id), "action"))
     if (run || card.hasRuns) tools.append(action("History", () => historyFor(card), "copy"))
     el.append(tools)
@@ -647,10 +663,7 @@ function column({ lane, name }, index) {
     col.ondrop = e => {
       e.preventDefault()
       col.classList.remove("over")
-      if (dragged && dragged.lane !== lane) {
-        const { title, brief, flow, lead, workers } = dragged
-        submit("/cards", { ...ref(dragged), title, brief, flow, lead, workers, lane })
-      }
+      if (dragged) moveTask(dragged,lane)
       dragged = null
     }
   }
@@ -663,6 +676,43 @@ const updateBoard = kanban($("lanes"), $("stages"), column, item => item.task ? 
     if (jump) notice(text,jump,name)
     else $("announcer").textContent = text
   })
+// Filter the current board in memory only. Reports, output and private briefs
+// stay outside the index, and a search must never trigger a status animation.
+const query = $("query")
+function filterBoard(filterChanged = false) {
+  const words = query.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  const match = (title, kind, team) => {
+    const text = [title,kind,...team].join(" ").toLowerCase()
+    return words.every(word => text.includes(word))
+  }
+  const cards = !words.length ? state.cards : state.cards.filter(c => {
+    const crew = c.run ? [c.run.lead,...c.run.workers.map(w => w.name)] : [c.lead,...(c.workers || [])]
+    return match(c.title,flow(c),crew.map(n => names[n] || n))
+  })
+  const native = !words.length ? state.native : state.native?.filter(r =>
+    match(r.title, "Native swarm", r.workers.map(w => w.name)))
+  const size = cards.length + (native?.length || 0)
+  $("matches").textContent = !words.length ? "" : size ? String(size) + " found" : "No matches"
+  updateBoard({cards,native,runner:state.runner},{filterChanged})
+}
+function find(open) {
+  $("board-nav").hidden = open
+  $("finder").hidden = !open
+  if (open) query.focus()
+  else {
+    query.value = ""
+    filterBoard(true)
+    $("find").focus({preventScroll:true})
+  }
+}
+$("find").onclick = () => find(true)
+$("clear-query").onclick = () => find(false)
+query.oninput = () => filterBoard(true)
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || !$("lanes").clientWidth || document.querySelector("dialog[open]")) return
+  if (e.key === "Escape" && !$("finder").hidden) { e.preventDefault(); find(false) }
+  if (e.key === "/" && !e.target.closest("input,textarea,select,[contenteditable]")) { e.preventDefault(); find(true) }
+})
 function render() {
   const reviews = state.cards.filter(c => c.run?.state === "review")
   $("reviews").hidden = !reviews.length
@@ -671,7 +721,7 @@ function render() {
     if (reviews.length === 1) return openRun(reviews[0].run.id)
     show("Review results", ...reviews.map(c => action(c.title, () => openRun(c.run.id), "entry action")))
   }
-  updateBoard(state)
+  filterBoard()
 }
 
 function followLink() {

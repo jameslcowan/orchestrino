@@ -44,7 +44,17 @@
 <main class="wrap" hidden>
  <div>
   <div class="row heading"><h1>Work board</h1><button id="add" class="primary"><span>+</span> New task</button></div>
-  <nav aria-label="Board"><span id="live">Live</span><a href="#runs">Reports</a><a href="#activity">Sessions</a></nav>
+  <nav id="board-nav" aria-label="Board">
+    <span id="live">Live</span><a href="#runs">Reports</a><a href="#activity">Sessions</a>
+    <button id="find" class="action" aria-controls="finder" aria-keyshortcuts="/" title="Find a task or agent (/)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Find<kbd>/</kbd>
+    </button>
+  </nav>
+  <div id="finder" role="search" class="row" hidden>
+    <input id="query" type="search" aria-label="Filter tasks by title, workflow or agent" placeholder="Find a task or agent" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <span id="matches" role="status"></span>
+    <button id="clear-query" class="action">Close</button>
+  </div>
   <a href="#usage" id="next-reset"><strong>Usage &amp; resets</strong><span id="next-time"></span></a>
   <p id="warning" role="alert"></p>
   <p id="offline" role="status" hidden>Connection lost. Showing the last saved board. Keep the host online and reconnect.</p>

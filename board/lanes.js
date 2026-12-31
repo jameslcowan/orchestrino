@@ -122,7 +122,7 @@ export function kanban(rail, tabs, create, draw, announce) {
   // A status change can replace the button a native dialog would restore.
   function restore(key, action) {
     const entry = entries.get(key)
-    const target = entry && [...entry.card.querySelectorAll("button")].find(b => b.className === action)
+    const target = entry && [...entry.card.querySelectorAll("button,select")].find(b => b.className === action)
     if (entry && !tabs.hidden && !visible(rect(entry.card),rect(rail)))
       lanes[entry.i].tab.focus({preventScroll:true})
     else (target || entry?.card.querySelector("button") || rail).focus({preventScroll:true})
