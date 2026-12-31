@@ -40,4 +40,4 @@ orchestrino repair     # Reapply the local checkout
 orchestrino update     # Fast-forward a clean main checkout and reinstall
 ```
 
-[Six CLIs and custom adapters](bridge/README.md#native-swarm) · [Teams and leads](ROUTING.md#teams) · [Usage and resets](ROUTING.md#usage-and-limits) · [Private board and phone pairing](ROUTING.md#local-work-board)
+[Six CLIs and custom adapters](bridge/README.md#native-swarm) · [Teams and leads](ROUTING.md#teams) · [Usage and resets](ROUTING.md#usage-and-limits) · [Private board and phone pairing](ROUTING.md#local-work-board) · [Logo Studio skill](skills/logo-studio/SKILL.md)
