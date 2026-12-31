@@ -178,7 +178,7 @@ pub fn devices(db: &Connection, device: &str) -> Result<Vec<Value>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn details(card: &Value, legacy: bool) -> Result<String> {
+fn details(card: &Value, legacy: bool) -> Result<Value> {
     let title = &card["title"];
     let blank = json!("");
     let brief = card.get("brief").unwrap_or(&blank);
@@ -207,7 +207,9 @@ fn details(card: &Value, legacy: bool) -> Result<String> {
             "Check task text, workflow, lead and the selection of at least two different workers.",
         ));
     }
-    Ok(json!({"title":title.as_str().unwrap().trim(),"brief":brief.as_str().unwrap().trim(),"lead":lead,"flow":flow,"workers":workers}).to_string())
+    Ok(
+        json!({"title":title.as_str().unwrap().trim(),"brief":brief.as_str().unwrap().trim(),"lead":lead,"flow":flow,"workers":workers}),
+    )
 }
 
 fn read(row: &Row<'_>, index: &str) -> rusqlite::Result<Value> {
@@ -291,7 +293,7 @@ pub fn mutate(db: &mut Connection, path: &str, data: &Value) -> Result<Value> {
                 .ok_or(Error(400, "Invalid browser card."))?;
             count += tx.execute(
                 "INSERT OR IGNORE INTO cards VALUES (?,?,?,1,?,NULL)",
-                params![id, details(c, true)?, c["lane"].as_i64(), now()],
+                params![id, details(c, true)?.to_string(), c["lane"].as_i64(), now()],
             )?;
         }
         json!({"imported":count})
@@ -303,15 +305,15 @@ pub fn mutate(db: &mut Connection, path: &str, data: &Value) -> Result<Value> {
         let value = details(data, false)?;
         if data.get("id").is_some() {
             let old = available(&tx, data)?;
-            let changed = old.to_string() != value;
+            let changed = old != value;
             tx.execute("UPDATE cards SET details=?,lane=?,version=version+1,updated=?,latest=CASE WHEN ? THEN NULL ELSE latest END WHERE id=?",
-                params![value,data["lane"].as_i64(),now(),changed,data["id"].as_str()])?;
+                params![value.to_string(),data["lane"].as_i64(),now(),changed,data["id"].as_str()])?;
             json!({"id":data["id"]})
         } else {
             let id = Uuid::new_v4().to_string();
             tx.execute(
                 "INSERT INTO cards VALUES (?,?,?,1,?,NULL)",
-                params![id, value, data["lane"].as_i64(), now()],
+                params![id, value.to_string(), data["lane"].as_i64(), now()],
             )?;
             json!({"id":id})
         }

@@ -1,201 +1,315 @@
-use serde_json::Value;
+use super::{
+    alerts,
+    http::{self, Headers, Reply, BAD_REQUEST},
+    jobs::{lock, Shared, State},
+    reports::Archive,
+    store::{self, Error, Result, UNAVAILABLE},
+};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use qrcode::{render::svg, QrCode};
+use serde_json::{json, Value};
 use std::{
-    collections::BTreeMap,
-    fs::Permissions,
-    io::{self, BufRead, BufReader, IsTerminal, Read, Write},
-    net::{TcpListener, TcpStream},
-    os::unix::{fs::PermissionsExt, net::UnixStream},
-    path::PathBuf,
-    process::{Command, Stdio},
-    sync::Arc,
+    io::{self, IsTerminal},
+    net::TcpListener,
+    process::Command,
+    sync::{atomic::AtomicBool, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-struct Route {
-    socket: PathBuf,
+const LOCAL: &str = "127.0.0.1:4727";
+const PRIVATE: Error = Error(403, "Private board access only.");
+const TTL: Duration = Duration::from_secs(15);
+struct Remote {
+    origin: String,
+    login: String,
+}
+impl Remote {
+    fn parse(status: &Value) -> Option<Self> {
+        let me = &status["Self"];
+        let dns = me["DNSName"]
+            .as_str()?
+            .trim_end_matches('.')
+            .to_ascii_lowercase();
+        let user = &me["UserID"];
+        let id = user
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| user.as_u64().map(|n| n.to_string()))?;
+        let login = status["User"][&id]["LoginName"].as_str()?;
+        let tagged = !matches!(&me["Tags"], Value::Null)
+            && !me["Tags"].as_array().is_some_and(Vec::is_empty);
+        if status["BackendState"] != "Running"
+            || tagged
+            || login.is_empty()
+            || !dns.ends_with(".ts.net")
+            || !dns.split('.').all(|part| {
+                !part.is_empty() && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            })
+        {
+            return None;
+        }
+        Some(Self {
+            origin: format!("https://{dns}:8443"),
+            login: login.to_owned(),
+        })
+    }
+    fn discover() -> std::result::Result<Self, String> {
+        crate::process::run(
+            Command::new("tailscale").args(["status", "--json"]),
+            &[],
+            Instant::now() + Duration::from_secs(5),
+            &AtomicBool::new(false),
+        )
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .and_then(|v| Self::parse(&v))
+        .ok_or_else(|| {
+            "Start Tailscale with a personal login and MagicDNS before using --tailscale.".into()
+        })
+    }
+}
+pub struct Host {
     local: String,
-    remote: Option<String>,
+    remote: Option<Remote>,
+    state: Shared,
+    archive: Mutex<Archive>,
+    snapshot: Mutex<Option<(Instant, Value)>>,
+}
+struct Peer<'a> {
+    local: bool,
+    origin: String,
+    key: &'static str,
+    secret: &'a str,
+}
+impl Peer<'_> {
+    fn session(&self, state: &State) -> Result<String> {
+        store::session(&state.db, &self.origin, self.secret)
+    }
 }
 
-type Headers<'a> = BTreeMap<String, &'a str>;
-
-impl Route {
-    fn accept(&self, h: &Headers, post: bool) -> bool {
-        let Some(host) = h.get("host") else {
-            return false;
-        };
-        let forwarded = h.keys().any(|k| {
-            k == "forwarded" || k.starts_with("x-forwarded-") || k.starts_with("tailscale-")
-        });
-        let origin = if forwarded {
-            let Some(origin) = self.remote.as_deref() else {
-                return false;
-            };
-            let expected = origin.strip_prefix("https://").unwrap_or("");
-            if *host != expected && *host != self.local
+impl Host {
+    fn access<'a>(&self, h: &Headers<'a>, post: bool) -> Result<Peer<'a>> {
+        let host = *h.get("host").ok_or(PRIVATE)?;
+        let loopback = host == self.local
+            || host
+                .strip_prefix("localhost:")
+                .is_some_and(|port| self.local.strip_prefix("127.0.0.1:") == Some(port));
+        let local = loopback
+            && !h.keys().any(|k| {
+                k == "forwarded" || k.starts_with("x-forwarded-") || k.starts_with("tailscale-")
+            });
+        let (origin, key) = if local {
+            (format!("http://{host}"), "orch_local")
+        } else {
+            let remote = self.remote.as_ref().ok_or(PRIVATE)?;
+            let expected = remote.origin.strip_prefix("https://").ok_or(PRIVATE)?;
+            if host != expected && host != self.local
                 || h.get("x-forwarded-host") != Some(&expected)
                 || h.get("x-forwarded-proto") != Some(&"https")
-                || !h.contains_key("tailscale-user-login")
+                || h.get("tailscale-user-login") != Some(&remote.login.as_str())
             {
-                return false;
+                return Err(PRIVATE);
             }
-            // The adapter verifies the login against Tailscale before reading cookies.
-            origin.to_owned()
+            (remote.origin.clone(), "__Host-orchestrino")
+        };
+        if (post || h.contains_key("origin")) && h.get("origin") != Some(&origin.as_str()) {
+            return Err(Error(403, "Invalid origin."));
+        }
+        let secret = h
+            .get("cookie")
+            .and_then(|s| {
+                s.split(';').find_map(|part| {
+                    let (name, value) = part.trim().split_once('=')?;
+                    (name == key).then_some(value)
+                })
+            })
+            .unwrap_or_default();
+        Ok(Peer {
+            local,
+            origin,
+            key,
+            secret,
+        })
+    }
+
+    pub fn request(&self, h: &Headers, path: &str, body: Option<&[u8]>) -> Result<Reply> {
+        let peer = self.access(h, body.is_some())?;
+        if body.is_none() {
+            if let Some(asset) = http::asset(path) {
+                return Ok(asset);
+            }
+        }
+        if h.get("x-orchestrino") != Some(&"board")
+            || h.get("sec-fetch-site").is_some_and(|s| *s != "same-origin")
+        {
+            return Err(Error(403, "Open the board in a same-origin browser tab."));
+        }
+        if let Some(bytes) = body {
+            if !h
+                .get("content-type")
+                .and_then(|v| v.split(';').next())
+                .is_some_and(|mime| mime.eq_ignore_ascii_case("application/json"))
+            {
+                return Err(Error(415, "JSON required."));
+            }
+            let body: Value = serde_json::from_slice(bytes).map_err(|_| BAD_REQUEST)?;
+            if !body.is_object() {
+                return Err(BAD_REQUEST);
+            }
+            self.post(&peer, path, &body)
         } else {
-            if *host != self.local {
-                return false;
+            self.get(&peer, path, h.get("x-orchestrino-since").copied())
+                .map(Reply::json)
+        }
+    }
+    fn post(&self, p: &Peer, path: &str, body: &Value) -> Result<Reply> {
+        let mut state = lock(&self.state)?;
+        let ok = || Reply::json(json!({"ok":true}));
+        if path == "/pair" {
+            let secret = store::redeem(&mut state.db, &p.origin, body)?;
+            return Ok(ok().session(p.local, p.key, &secret));
+        }
+        let device = p.session(&state)?;
+        let db = &mut state.db;
+        let data = match path {
+            "/invite" if p.local && self.remote.is_some() => {
+                let mut data = store::invite(db, &self.remote.as_ref().unwrap().origin)?;
+                let qr = QrCode::new(data["url"].as_str().ok_or(UNAVAILABLE)?.as_bytes())
+                    .map_err(|_| UNAVAILABLE)?;
+                let svg = qr.render::<svg::Color>().module_dimensions(6, 6).build();
+                data["qr"] = json!(format!(
+                    "data:image/svg+xml;base64,{}",
+                    STANDARD.encode(svg)
+                ));
+                data
             }
-            format!("http://{host}")
-        };
-        h.get("origin").map_or(!post, |v| *v == origin)
-    }
-}
-
-// One bounded browser request per connection. Reconstruct the request instead
-// of tunneling a byte stream across the private socket. Browsers send JSON
-// with known lengths. Never pass ambiguous lengths, upgrade or pipeline data.
-fn exchange(client: &mut TcpStream, route: &Route) -> Result<(), u16> {
-    let io_error = |_: io::Error| 503u16;
-    client
-        .set_read_timeout(Some(Duration::from_secs(15)))
-        .map_err(io_error)?;
-    client
-        .set_write_timeout(Some(Duration::from_secs(15)))
-        .map_err(io_error)?;
-    let mut buf = [0u8; 16384];
-    let mut used = 0;
-    loop {
-        let n = client.read(&mut buf[used..]).map_err(|_| 400u16)?;
-        if n == 0 {
-            return Err(400);
-        }
-        let from = used.saturating_sub(3);
-        used += n;
-        if buf[from..used].windows(4).any(|w| w == b"\r\n\r\n") {
-            break;
-        }
-    }
-    let mut parsed = [httparse::EMPTY_HEADER; 96];
-    let mut req = httparse::Request::new(&mut parsed);
-    let httparse::Status::Complete(start) = req.parse(&buf[..used]).map_err(|_| 400u16)? else {
-        return Err(400);
-    };
-    let method = req.method.ok_or(400u16)?;
-    if !matches!(method, "GET" | "POST") {
-        return Err(405);
-    }
-    let path = req.path.filter(|p| p.starts_with('/')).ok_or(400u16)?;
-    let mut h = Headers::new();
-    for entry in req.headers.iter() {
-        let key = entry.name.to_ascii_lowercase();
-        let value = std::str::from_utf8(entry.value).map_err(|_| 400u16)?;
-        if h.insert(key, value).is_some() {
-            return Err(400);
-        }
-    }
-    if !route.accept(&h, method == "POST") {
-        return Err(403);
-    }
-    if h.contains_key("transfer-encoding") || h.contains_key("expect") {
-        return Err(400);
-    }
-    let len = h.remove("content-length").unwrap_or("0");
-    if !len.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(400);
-    }
-    let len = len.parse::<usize>().map_err(|_| 400u16)?;
-    if len > 512_000 {
-        return Err(413);
-    }
-    if used - start > len || (method == "GET" && len != 0) {
-        return Err(400);
-    }
-    let mut body = vec![0; len];
-    body[..used - start].copy_from_slice(&buf[start..used]);
-    client
-        .read_exact(&mut body[used - start..])
-        .map_err(|_| 400u16)?;
-
-    let mut server = UnixStream::connect(&route.socket).map_err(io_error)?;
-    server
-        .set_read_timeout(Some(Duration::from_secs(35)))
-        .map_err(io_error)?;
-    server
-        .set_write_timeout(Some(Duration::from_secs(15)))
-        .map_err(io_error)?;
-    let mut head =
-        format!("{method} {path} HTTP/1.1\r\nConnection: close\r\nContent-Length: {len}\r\n");
-    for (key, value) in h {
-        if matches!(
-            key.as_str(),
-            "connection" | "upgrade" | "keep-alive" | "te" | "trailer"
-        ) {
-            continue;
-        }
-        head.push_str(&format!("{key}: {value}\r\n"));
-    }
-    head.push_str("\r\n");
-    server.write_all(head.as_bytes()).map_err(io_error)?;
-    server.write_all(&body).map_err(io_error)?;
-    // Preserve binary assets, Set-Cookie, CSP and long-poll responses verbatim.
-    let _ = io::copy(&mut server, client);
-    Ok(())
-}
-
-fn serve(
-    listener: &TcpListener,
-    route: Route,
-    backend: &mut std::process::Child,
-    stopped: impl Fn() -> bool,
-) -> io::Result<()> {
-    listener.set_nonblocking(true)?;
-    let route = Arc::new(route);
-    while !stopped() {
-        if backend.try_wait()?.is_some() {
-            return Err(io::Error::other("Board backend stopped"));
-        }
-        let mut client = match listener.accept() {
-            Ok((s, _)) => s,
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(20));
-                continue;
+            "/logout" => {
+                db.execute("DELETE FROM devices WHERE id=?", [device])?;
+                return Ok(ok().session(p.local, p.key, ""));
             }
-            Err(e) => return Err(e),
+            "/revoke" if p.local && body["id"].is_string() => {
+                db.execute("DELETE FROM devices WHERE id=?", [body["id"].as_str()])?;
+                return Ok(ok());
+            }
+            "/push" => alerts::subscribe(db, &device, body.get("subscription"))?,
+            "/cards" | "/delete" | "/import" => store::mutate(db, path, body)?,
+            "/preview" | "/launch" | "/cancel" | "/review" => {
+                state.control(&self.state, path, body, &device)?
+            }
+            _ => return Err(Error(404, "Unavailable.")),
         };
-        if Arc::strong_count(&route) > 32 {
-            continue;
+        Ok(Reply::json(data))
+    }
+    fn get(&self, p: &Peer, path: &str, since: Option<&str>) -> Result<Value> {
+        let state = lock(&self.state)?;
+        let device = p.session(&state)?;
+        let db = &state.db;
+        if path == "/push" {
+            return alerts::status(db, &device);
         }
-        let route = Arc::clone(&route);
-        thread::Builder::new().spawn(move || {
-            if let Err(code) = exchange(&mut client, &route) {
-                let _ = write!(
-                    client,
-                    "HTTP/1.1 {code} Rejected\r\nConnection: close\r\n\
-                    Cache-Control: no-store\r\nContent-Type: application/json\r\n\r\n\
-                    {{\"error\":\"Board request refused.\"}}"
+        if let Some(id) = path.strip_prefix("/runs/") {
+            return store::result(db, id);
+        }
+        if let Some(id) = path.strip_prefix("/history?card=") {
+            return store::history(db, id);
+        }
+        drop(state);
+        if path == "/state" {
+            return self.board(p, since);
+        }
+        let result = if let Some(id) = path.strip_prefix("/native/") {
+            self.archive
+                .lock()
+                .map_err(|_| UNAVAILABLE)?
+                .report(id)
+                .ok_or(Error(404, "Saved report unavailable."))?
+        } else if path == "/overview" {
+            // Fold concurrent refreshes into a single host-side usage check.
+            let mut snapshot = self.snapshot.lock().map_err(|_| UNAVAILABLE)?;
+            if snapshot.as_ref().is_none_or(|(at, _)| at.elapsed() > TTL) {
+                let stats = crate::usage::overview();
+                *snapshot = Some((Instant::now(), stats))
+            }
+            snapshot.as_ref().unwrap().1.clone()
+        } else {
+            return Err(Error(404, "Unavailable."));
+        };
+        p.session(&*lock(&self.state)?)?;
+        Ok(result)
+    }
+    fn board(&self, p: &Peer, since: Option<&str>) -> Result<Value> {
+        let until = Instant::now() + TTL;
+        loop {
+            // Never block an edit or job update during the client's long poll.
+            let mut state = lock(&self.state)?;
+            let mut archive = self.archive.lock().map_err(|_| UNAVAILABLE)?;
+            let revision = format!(
+                "{}.{}",
+                state.db.total_changes(),
+                archive.stamp().unwrap_or_default()
+            );
+            if since != Some(&revision) || Instant::now() >= until {
+                let native = archive.summaries();
+                state.expire()?;
+                let device = p.session(&state)?;
+                let devices = if p.local {
+                    store::devices(&state.db, &device)?
+                } else {
+                    vec![]
+                };
+                let remote = self.remote.as_ref().filter(|_| p.local).map(|r| &r.origin);
+                let cards = store::cards(&state.db)?;
+                return Ok(
+                    json!({"revision":revision,"host":p.local,"devices":devices,"remoteUrl":remote,
+                    "runner":state.enabled,"cards":cards,"native":native}),
                 );
             }
-        })?;
+            drop(archive);
+            drop(state);
+            thread::sleep(Duration::from_millis(350))
+        }
     }
-    Ok(())
+    pub fn stop(&self) {
+        for _ in 0..100 {
+            if let Ok(mut state) = lock(&self.state) {
+                state.enabled = false;
+                if !state.stop() {
+                    return;
+                }
+            }
+            thread::sleep(Duration::from_millis(50))
+        }
+    }
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
-    let root = crate::root()?;
-    let mut node = Command::new(crate::node()?);
-    node.current_dir(&root);
-    if args.len() == 1 && matches!(args[0].as_str(), "pair" | "remote") {
-        if node
-            .arg("board/server.mjs")
-            .args(args)
-            .status()
-            .map_err(|e| e.to_string())?
-            .success()
-        {
-            return Ok(());
-        }
-        return Err("Check the board host and try again.".into());
+pub fn url(remote: bool) -> std::result::Result<String, String> {
+    if remote {
+        return Ok(Remote::discover()?.origin);
+    }
+    Ok("http://localhost:4727".into())
+}
+
+pub fn run(args: &[String]) -> std::result::Result<(), String> {
+    if args == ["remote"] {
+        println!("Private board address {}\nStart with orchestrino board --tailscale. Add --runner to allow launches.\n\
+            After checking port 8443 is unused in tailscale serve status, run\n\
+            tailscale serve --bg --https=8443 http://{LOCAL}\n\
+            Pair the host first, then open Devices and choose Pair a device.",url(true)?);
+        return Ok(());
+    }
+    let origin = url(false)?;
+    let open = || store::open(&crate::journal::folder("board")?).map_err(|e| e.1.to_owned());
+    let invite =
+        |db: &mut rusqlite::Connection| store::invite(db, &origin).map_err(|e| e.1.to_owned());
+    if args == ["pair"] {
+        let data = invite(&mut open()?)?;
+        println!(
+            "One use on this computer, valid for 10 minutes. Keep private.\n{}\n{}",
+            data["url"].as_str().unwrap(),
+            data["code"].as_str().unwrap()
+        );
+        return Ok(());
     }
     if args
         .iter()
@@ -203,107 +317,30 @@ pub fn run(args: &[String]) -> Result<(), String> {
     {
         return Err("Use board [--runner] [--tailscale], board pair or board remote.".into());
     }
-    // Bind before starting recovery. A second invocation must never touch live jobs.
-    let listener = TcpListener::bind(("127.0.0.1", 4727))
-        .map_err(|e| format!("Cannot bind the board on 127.0.0.1:4727: {e}"))?;
-    start(
-        node,
-        args,
-        listener,
-        io::stdout().is_terminal(),
-        crate::process::stopped,
-    )
-    .map_err(|e| e.to_string())
-}
-
-fn start(
-    mut node: Command,
-    args: &[String],
-    listener: TcpListener,
-    invite: bool,
-    stopped: impl Fn() -> bool,
-) -> io::Result<()> {
-    let local = listener.local_addr()?;
-    let folder = tempfile::Builder::new()
-        .prefix("orch-")
-        .permissions(Permissions::from_mode(0o700))
-        .tempdir_in("/tmp")?;
-    let socket = folder.path().join("board.sock");
-    node.arg("native/board-adapter.mjs")
-        .arg(&socket)
-        .arg(local.port().to_string())
-        .args(args);
-    if invite {
-        node.arg("--invite");
+    let remote = args
+        .iter()
+        .any(|a| a == "--tailscale")
+        .then(Remote::discover)
+        .transpose()?;
+    // Acquire the port before recovery. A duplicate host can't interrupt a job.
+    let listener =
+        TcpListener::bind(LOCAL).map_err(|e| format!("Cannot bind the board on {LOCAL}: {e}"))?;
+    let mut db = open()?;
+    let archive = Archive::new(crate::journal::folder("runs")?);
+    println!("Orchestrino board · {origin} · pair with orchestrino board pair");
+    if io::stdout().is_terminal() {
+        println!("{}", invite(&mut db)?["url"].as_str().unwrap())
     }
-    let mut child = node.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
-    let result = (|| {
-        let mut greeting = String::new();
-        BufReader::new(child.stdout.take().unwrap())
-            .take(4096)
-            .read_line(&mut greeting)?;
-        let info: Value = serde_json::from_str(&greeting)
-            .map_err(|_| io::Error::other("Cannot start board backend."))?;
-        let remote = info["origin"].as_str().map(str::to_owned);
-        println!("Orchestrino board · http://{local} · pair with orchestrino board pair");
-        if let Some(url) = info["url"].as_str() {
-            println!("{url}");
-        }
-        serve(
-            &listener,
-            Route {
-                socket,
-                local: local.to_string(),
-                remote,
-            },
-            &mut child,
-            stopped,
-        )
-    })();
-    // Closing the control pipe also stops the adapter if this process is killed.
-    drop(child.stdin.take());
-    for _ in 0..40 {
-        if child.try_wait()?.is_some() {
-            return result;
-        }
-        thread::sleep(Duration::from_millis(25));
-    }
-    let _ = child.kill();
-    child.wait()?;
-    result
-}
-
-#[cfg(test)]
-#[test]
-fn private_board_parity() {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let origin = format!("http://{}", listener.local_addr().unwrap());
-    let home = tempfile::tempdir().unwrap();
-    let fake = home.path().join("tailscale");
-    std::fs::write(&fake, r#"#!/bin/sh
-echo '{"BackendState":"Running","Self":{"DNSName":"test.example.ts.net.","UserID":1},"User":{"1":{"LoginName":"test@example.test"}}}'
-"#).unwrap();
-    std::fs::set_permissions(fake, Permissions::from_mode(0o700)).unwrap();
-    let node = || {
-        let mut cmd = Command::new(crate::node().unwrap());
-        cmd.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-            .env_clear()
-            .env("HOME", home.path())
-            .env("PATH", home.path());
-        cmd
+    let state = State::new(db, args.iter().any(|a| a == "--runner")).map_err(|e| e.1.to_owned())?;
+    let host = Host {
+        local: LOCAL.into(),
+        remote,
+        state,
+        archive: Mutex::new(archive),
+        snapshot: Mutex::new(None),
     };
-    let backend = node();
-    let (stop, signal) = std::sync::mpsc::channel::<()>();
-    let handle = thread::spawn(move || {
-        start(backend, &["--tailscale".into()], listener, false, || {
-            !matches!(signal.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty))
-        })
-    });
-    let status = node()
-        .args(["native/src/board/check.mjs", &origin])
-        .status()
-        .unwrap();
-    drop(stop);
-    handle.join().unwrap().unwrap();
-    assert!(status.success());
+    http::serve(&listener, host, crate::process::stopped).map_err(|e| e.to_string())
 }
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;
