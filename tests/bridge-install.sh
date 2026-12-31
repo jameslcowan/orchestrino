@@ -111,4 +111,41 @@ grep -q 'none' "$tmp/report"
 [[ -f $app/bridge/index.mjs && ! -e $oc/agents/orchestrino-reader.md ]]
 bridge_install --remove
 [[ ! -f $app/bridge/index.mjs ]]
+
+# Exercise the launcher without a real remote, installer or user configuration.
+mkdir -p "$tmp/source" "$oc"
+echo "$tmp/source" > "$app/.checkout"
+echo 'echo "setup $*" >> "$HOME/actions"' > "$tmp/source/setup.sh"
+cat > "$bin/git" <<'GIT'
+#!/bin/bash
+case "$*" in
+  'remote get-url --all origin')
+    if [[ $STATE == foreign ]]; then echo https://example.org/other; else echo https://github.com/jameslcowan/orchestrino.git; fi ;;
+  'rev-parse --show-toplevel') echo "$PWD" ;;
+  'branch --show-current')
+    case $STATE in detached) exit 0 ;; other) echo feature/rust-host ;; *) echo main ;; esac ;;
+  'status --porcelain --untracked-files=normal')
+    case $STATE in dirty) echo '?? local' ;; error) exit 1 ;; esac ;;
+  pull*) echo "$*" >> "$HOME/actions"; [[ $STATE != diverged ]] ;;
+  *) exit 1 ;;
+esac
+GIT
+chmod +x "$bin/git"
+check() { env -i HOME="$home" PATH="$bin" STATE="$state" bash bridge/orchestrino "$@"; }
+for state in foreign detached other dirty error; do
+  if check update --dry-run 2>/dev/null || check update 2>/dev/null; then exit 1; fi
+done
+[[ ! -e $home/actions ]]
+check repair --dry-run
+state=clean
+check update --dry-run
+[[ $(<"$home/actions") == $'setup --bridge --dry-run\nsetup --bridge --dry-run' ]]
+echo 'hash plugins/lead.js' > "$oc/.opencode-neon-files"
+> "$home/actions"
+check update
+[[ $(<"$home/actions") == $'pull --ff-only origin main\nsetup --opencode' ]]
+state=diverged
+> "$home/actions"
+if check update; then exit 1; fi
+[[ $(<"$home/actions") == 'pull --ff-only origin main' ]]
 echo 'Bridge installer checks passed.'

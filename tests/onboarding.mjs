@@ -48,7 +48,8 @@ test("clean home with no clients has a usable escape route and no automatic logi
   assert.match(f.setup(),/Registered clients: none.*No verified worker.*install a supported CLI/s)
   assert.match(f.cli("connect"),/install claude/)
   assert.match(f.cli("doctor"),/Installed files verified/)
-  assert.match(f.cli("update","--dry-run"),/Preview only/)
+  assert.match(f.cli("repair","--dry-run"),/Preview only/)
+  assert.throws(()=>f.cli("update","--dry-run"),/Check the remote/)
 })
 
 test("single signed-in Claude with no OpenCode can install, resume and preview with no model call",t=>{

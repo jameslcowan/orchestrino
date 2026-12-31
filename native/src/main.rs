@@ -33,7 +33,7 @@ fn root() -> Outcome<PathBuf> {
             return Ok(native.parent().unwrap().to_owned());
         }
     }
-    Err("Keep the executable beside the native, bridge and board directories.".into())
+    Err("Missing native/adapter.mjs. After an upgrade, fully quit and reopen your MCP client. For 0.6, keep the executable beside the native, bridge and board directories.".into())
 }
 fn node() -> Outcome<PathBuf> {
     let name = if cfg!(windows) { "node.exe" } else { "node" };
