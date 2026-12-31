@@ -6,8 +6,8 @@ import { promisify } from "node:util"
 
 // The installed bridge owns the subscription checks and sample. No chat or project text.
 export async function firstReview(dialog, call = async args => {
-  const entry = join(homedir(), ".local/share/orchestrino/app/bridge/index.mjs")
-  const proc = promisify(execFile)("node", [entry, ...args], { cwd: homedir(), timeout: 345000 })
+  const entry = join(homedir(), ".local/share/orchestrino/app/orchestrino")
+  const proc = promisify(execFile)(entry, args, { cwd: homedir(), timeout: 345000 })
   proc.child.stdin.end()
   return (await proc).stdout.trim()
 }) {

@@ -8,10 +8,10 @@ dry=false plugin=auto
 for arg in "$@"; do
   case "$arg" in
     --dry-run) dry=true ;;
-    --native) export ORCHESTRINO_NATIVE=1 ;;
+    --native) : ;; # Compatibility with the former opt-in build.
     --opencode) plugin=true ;;
     --bridge) plugin=false ;;
-    *) echo 'Usage: bash setup.sh [--native] [--opencode | --bridge] [--dry-run]' >&2; exit 2 ;;
+    *) echo 'Usage: bash setup.sh [--opencode | --bridge] [--dry-run]' >&2; exit 2 ;;
   esac
 done
 if [[ $plugin == auto ]]; then

@@ -1,56 +1,95 @@
 #!/usr/bin/env bash
-# Exercise a clean home and an existing MCP registration without real clients.
+# Use the real release binary. The host/client PATH has no package manager,
+# Node, JavaScript runtime, real providers or credentials.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname -- "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-export HOME="$tmp/new home" ORCHESTRINO_NATIVE=1
-unset CLAUDE_CONFIG_DIR XDG_CONFIG_HOME OPENCODE_CONFIG_DIR XDG_DATA_HOME XDG_CACHE_HOME
-mkdir -p "$HOME" "$tmp/bin"
-export PATH="$tmp/bin:$PATH"
-app="$HOME/.local/share/orchestrino/app"
-for bin in claude codex opencode; do
-  cat > "$tmp/bin/$bin" <<'CLIENT'
-#!/usr/bin/env bash
+home="$tmp/new home"
+bin="$tmp/bin"
+app="$home/.local/share/orchestrino/app"
+cli="$home/.local/bin/orchestrino"
+oc="$home/.config/opencode"
+mkdir -p "$home" "$bin"
+for tool in bash dirname sha256sum grep cmp install rm cat mkdir mktemp chmod mv awk cut sed cp; do
+  ln -s "$(type -P "$tool")" "$bin/$tool"
+done
+cat > "$bin/cargo" <<'BUILD'
+#!/bin/bash
 set -eu
-[[ $1 == reload ]] && exit 0
-[[ $1 == mcp ]]
+[[ $* == 'build --manifest-path native/Cargo.toml --target-dir native/target --locked --release' ]]
+export PATH=$BUILD_PATH
+exec cargo "$@"
+BUILD
+chmod 700 "$bin/cargo"
+fixture() {
+  env -i HOME="$home" PATH="$bin" BUILD_PATH="$PATH" \
+    CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
+    "$@" </dev/null
+}
+fixture bash setup.sh --dry-run | grep 'Rust runtime'
+[[ -z $(find "$home" -mindepth 1 -print -quit) ]]
+fixture bash setup.sh > "$tmp/first"
+grep -q 'Registered clients: none' "$tmp/first"
+grep -q 'No verified worker' "$tmp/first"
+[[ -x $cli && -x $app/orchestrino && ! -e $app/bridge && ! -e $app/board ]]
+version=$(fixture "$cli" --version)
+[[ $version == "$(fixture native/target/release/orchestrino --version)" ]]
+fixture "$cli" team list | grep 'Default lead'
+for host in claude codex opencode; do
+  cat > "$bin/$host" <<'CLIENT'
+#!/bin/bash
+set -eu
+case "$1" in
+  reload) exit 0 ;;
+  api|app-server|login) exit 1 ;;
+  --safe-mode)
+    [[ $* == *"auth status --json" ]] || { echo unexpected > "$HOME/dispatch"; exit 1; }
+    echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max"}'
+    exit ;;
+  mcp) ;;
+  *) echo "unexpected" > "$HOME/dispatch"; exit 1 ;;
+esac
 registration="$HOME/${0##*/}.registration"
-case $2 in
+case "$2" in
   get) cat "$registration" ;;
-  add) echo "$*" > "$registration" ;;
-  remove) : > "$registration" ;;
+  add)
+    [[ ! -e $registration && $* == *"orchestrino -- $HOME/.local/share/orchestrino/app/orchestrino mcp" ]]
+    printf '  command: %s\n  args: mcp\n' "$HOME/.local/share/orchestrino/app/orchestrino" > "$registration" ;;
+  remove) rm "$registration" ;;
   *) exit 1 ;;
 esac
 CLIENT
-  chmod 700 "$tmp/bin/$bin"
+  chmod 700 "$bin/$host"
 done
-bash bridge/install.sh
-unset ORCHESTRINO_NATIVE
-"$HOME/.local/bin/orchestrino" --version
-bash bridge/install.sh --dry-run | grep 'Rust runtime'
-bash bridge/install.sh
-# Desktop clients can start the MCP registration by its absolute node path
-# while supplying a PATH that contains neither node nor the project.
-node --input-type=module - "$app" <<'JS'
-import {spawn} from "node:child_process"
-import {createInterface} from "node:readline"
-import assert from "node:assert/strict"
-const entry = process.argv[2]+"/bridge/index.mjs"
-const child=spawn(process.execPath,[entry,"mcp"],{env:{HOME:process.env.HOME,PATH:"/absent"},timeout:12000})
-const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]()
-async function call(id,method,params) {
-  child.stdin.write(JSON.stringify({jsonrpc:"2.0",id,method,params})+"\n")
-  return JSON.parse((await lines.next()).value).result
-}
-try {
-  const init=await call(1,"initialize",{protocolVersion:"2025-11-25"})
-  assert.equal(init.serverInfo.version,"0.6.0")
-  const reply=await call(2,"tools/call",{name:"orchestrino_team",arguments:{request:"Show my teams"}})
-  assert.ok(!reply.isError,reply.content[0].text)
-} finally { child.stdin.end() }
-JS
-bash bridge/install.sh --remove
-[[ ! -e $app/orchestrino && ! -e $HOME/.local/bin/orchestrino ]]
-echo "Native install, repair, MCP and removal passed."
+fixture bash setup.sh --native --opencode > "$tmp/second"
+grep -q 'Ready · Claude Code' "$tmp/second"
+cmp plugins/neon-requests/menu.js "$oc/plugins/neon-requests/menu.js"
+grep -Fq '/app/orchestrino' "$oc/plugins/neon-requests/menu.js"
+for host in codex claude; do grep -Fxq "  command: $app/orchestrino" "$home/$host.registration"; done
+fixture "$cli" setup --json | grep -Fq '"worker":"Claude Code"'
+fixture "$cli" doctor | grep 'Installed files verified'
+fixture "$cli" repair --dry-run | grep 'Preview only'
+rm "$app/orchestrino"
+fixture "$cli" repair | grep 'Ready · Claude Code'
+[[ ! -e $home/dispatch ]]
+sha256sum --check --status "$app/.files"
+
+# An MCP host may have no PATH at all. Exchange complete requests so server
+# shutdown on stdin EOF cannot race the asynchronous tool call.
+coproc SERVER { exec env -i HOME="$home" PATH=/absent "$app/orchestrino" mcp; }
+pid=$SERVER_PID
+input=${SERVER[1]}
+output=${SERVER[0]}
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}' >&"$input"
+IFS= read -r -t 10 init <&"$output"
+[[ $init == *"\"version\":\"$version\""* ]]
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"orchestrino_team","arguments":{"request":"Show my teams"}}}' >&"$input"
+IFS= read -r -t 10 result <&"$output"
+[[ $result == *'Default lead'* && $result != *'"isError":true'* ]]
+exec {input}>&-
+wait "$pid"
+fixture bash bridge/install.sh --remove
+fixture bash install.sh --remove
+[[ ! -e $app/orchestrino && ! -e $cli && ! -e $home/claude.registration && ! -e $home/codex.registration ]]
+echo 'Native install, repair, MCP and removal passed.'

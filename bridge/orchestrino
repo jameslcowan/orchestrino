@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 app="$HOME/.local/share/orchestrino/app"
-if [[ -x $app/orchestrino && ${1:-} != update && ${1:-} != repair ]]; then
-  exec "$app/orchestrino" "$@"
-fi
 case "${1:-help}" in
   update|repair)
     action=$1; shift
@@ -27,10 +24,14 @@ case "${1:-help}" in
     mode=--bridge
     if PATH="$HOME/.local/bin:$PATH" command -v opencode >/dev/null && grep -q ' plugins/lead.js$' "$oc/.opencode-neon-files" 2>/dev/null; then mode=--opencode; fi
     exec bash setup.sh "$mode" "$@" ;;
+esac
+if [[ ! -x $app/orchestrino || -L $app/orchestrino ]]; then
+  echo 'Missing native runtime. Run orchestrino repair from a trusted installation.' >&2; exit 1
+fi
+case "${1:-help}" in
   help|--help|-h)
-    echo 'orchestrino setup | doctor | connect [client] | repair | update'
-    echo 'orchestrino harnesses | status | preview "request" | run "request" | team [options]'
-    echo 'Setup checks your clients. A sample review requires explicit approval.'
+    "$app/orchestrino" --help
+    echo '            repair | update [--dry-run]'
     exit ;;
 esac
-exec node "$app/bridge/index.mjs" "$@"
+exec "$app/orchestrino" "$@"
