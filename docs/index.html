@@ -143,7 +143,7 @@
         <summary>Choose your team</summary>
         <p><strong>Leave someone out.</strong> Say “Have Neon lead a swarm with all five minus Grok and Copilot to review this change.” To reserve the lead for judging, say “Run an arena with all five without the lead to compare designs.”</p>
         <p><strong>Save a team.</strong> Say “Save team fast with GPT, Claude and Copilot.” Then say “Set my default swarm team to fast.” Change the default any time, or say “Reset my swarm team.”</p>
-        <p><a href="https://github.com/jameslcowan/orchestrino/blob/main/ROUTING.md#teams">Team commands and defaults</a></p>
+        <p><a href="https://github.com/jameslcowan/orchestrino/blob/feature/rust-host/ROUTING.md#teams">Team commands and defaults</a></p>
       </details>
       <details class="build">
         <summary>How we built this page</summary>
@@ -157,10 +157,11 @@
       <div class="wrap block">
         <div>
           <h2 id="board-title">Run a swarm from your phone</h2>
-          <p class="sub">Host the optional board on your laptop or VPS. Pair your phone over Tailscale with a QR code. Dictate a task, follow the team and review the result before applying changes in your coding client.</p>
+          <p class="sub">Host the optional board on your laptop or VPS. Pair your phone over Tailscale with a QR code. Open <strong>Needs you</strong> for pending reviews and interrupted work. Save the private link on your phone or use <code>orchestrino open</code> on the host.</p>
           <p class="sub">Check the remaining allowance and next reset for each of five plans, where reported. Times use your phone’s clock. Two clients can share the same allowance.</p>
+          <p>Sample board · <a href="assets/board-phone.png">Phone</a> · <a href="assets/board-desktop.png">Desktop</a> · <a href="assets/board-usage.png">Usage</a></p>
           <a href="#usage" id="see-usage" hidden>Preview usage &amp; resets</a>
-          <a href="https://github.com/jameslcowan/orchestrino/blob/main/ROUTING.md#local-work-board">Set up your private board <svg class="icon"><use href="#external"/></svg></a>
+          <a href="https://github.com/jameslcowan/orchestrino/blob/feature/rust-host/ROUTING.md#local-work-board">Set up your private board <svg class="icon"><use href="#external"/></svg></a>
         </div>
         <div class="phone" id="usage" role="group" aria-label="Mobile board example">
           <div class="phone-top"><img src="assets/mark.svg" width="23" height="21" alt="">Orchestrino <small>Example</small></div>
@@ -232,7 +233,7 @@
       <div class="wrap block">
         <div class="commands">
           <h2 id="start-title">Get started</h2>
-          <p class="sub">One signed-in client is enough. Run these commands on Linux with Git and Node 22+. <a href="#walkthrough" id="try-demo" hidden>Try the demo</a></p>
+          <p class="sub">One signed-in client is enough. Run these commands on Linux with Git, current stable Rust, Cargo and C build tools. <a href="#walkthrough" id="try-demo" hidden>Try the demo</a></p>
           <div class="switch" role="group" aria-label="Choose your coding client" hidden>
             <button aria-controls="bridge" aria-pressed="true">Codex or Claude Code</button>
             <button aria-controls="plugin" aria-pressed="false">OpenCode</button>
@@ -240,7 +241,7 @@
           <article id="bridge">
             <h3>Codex or Claude Code</h3>
             <div class="snippet">
-              <pre><code>git clone https://github.com/jameslcowan/orchestrino.git &amp;&amp;
+              <pre><code>git clone --branch feature/rust-host https://github.com/jameslcowan/orchestrino.git &amp;&amp;
 cd orchestrino &amp;&amp;
 bash setup.sh</code></pre>
               <button class="copy" hidden><svg class="icon"><use href="#copy"/></svg><span aria-live="polite">Copy</span></button>
@@ -248,7 +249,7 @@ bash setup.sh</code></pre>
             <p>Type <code>run</code> to send the sample or press Enter to skip. For a guided preview inside your client, restart it and say <strong>“Walk me through Orchestrino setup.”</strong></p>
             <details class="try">
               <summary>Delegate directly from Codex</summary>
-              <p>With the <a href="https://github.com/jameslcowan/orchestrino/tree/main/native">Rust runtime</a>, any of the six clients can lead. Say “Have Claude Code lead a native arena with Codex and Grok Build to compare two designs.” Your current client keeps control of edits.</p>
+              <p>With the <a href="https://github.com/jameslcowan/orchestrino/tree/feature/rust-host/native">Rust runtime</a>, any of the six clients can lead. Say “Have Claude Code lead a native arena with Codex and Grok Build to compare two designs.” Your current client keeps control of edits.</p>
               <p>Try “Preview a native swarm with Claude Code and OpenCode to check the parser.” The preview checks both connections without calling the workers. Your chat client may use its own quota.</p>
               <p>Opus in Claude Code and Neon in OpenCode are the default pair. You can also name Codex, Copilot, Antigravity or Grok Build. <a href="https://github.com/jameslcowan/orchestrino/blob/main/bridge/README.md#native-swarm">See supported clients</a></p>
             </details>
@@ -256,7 +257,7 @@ bash setup.sh</code></pre>
           <article id="plugin">
             <h3>OpenCode</h3>
             <div class="snippet">
-              <pre><code>git clone https://github.com/jameslcowan/orchestrino.git &amp;&amp;
+              <pre><code>git clone --branch feature/rust-host https://github.com/jameslcowan/orchestrino.git &amp;&amp;
 cd orchestrino &amp;&amp;
 bash setup.sh --opencode</code></pre>
               <button class="copy" hidden><svg class="icon"><use href="#copy"/></svg><span aria-live="polite">Copy</span></button>
@@ -265,7 +266,7 @@ bash setup.sh --opencode</code></pre>
             <details class="try">
               <summary>Build a team in OpenCode</summary>
               <p>Use <code>/connect</code> to sign in, <code>/leads</code> to choose a lead and <code>/limits</code> to check usage. Try <code>/team preview swarm with GPT and Claude to review a change</code> before launching a task.</p>
-              <a href="https://github.com/jameslcowan/orchestrino/blob/main/ROUTING.md#workflows">Explore all six workflows <svg class="icon"><use href="#external"/></svg></a>
+              <a href="https://github.com/jameslcowan/orchestrino/blob/feature/rust-host/ROUTING.md#workflows">Explore all six workflows <svg class="icon"><use href="#external"/></svg></a>
             </details>
           </article>
           <details class="try">

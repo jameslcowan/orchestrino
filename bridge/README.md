@@ -1,6 +1,6 @@
 # Orchestrino bridge
 
-From a Linux checkout with Node 22+, Bash and GNU coreutils, run `bash setup.sh --dry-run` to see planned changes. Run `bash setup.sh` to install a private snapshot, register Codex and Claude Code when present, and check local sign-ins. For another MCP host, use the printed stdio command. The launcher lives at `~/.local/bin/orchestrino`. Add that directory to your PATH if needed.
+From a Linux checkout with current stable Rust and Cargo, C build tools, Bash and GNU coreutils, run `bash setup.sh --dry-run` to see planned changes. Run `bash setup.sh` to install a private snapshot, register Codex and Claude Code when present, and check local sign-ins. For another MCP host, use the printed stdio command. The launcher lives at `~/.local/bin/orchestrino`. Add that directory to your PATH if needed.
 
 ### First review
 
@@ -13,7 +13,7 @@ Restart your client and say “Walk me through Orchestrino setup.” In the term
 
 ## Native swarm
 
-Your current MCP client leads by default. Claude Code (Opus) and OpenCode (Neon) are the default pair. Install the [Rust runtime](../native/README.md) to give a native harness planning and synthesis duties. The host keeps control of edits and tests.
+Your current MCP client leads by default. Claude Code (Opus) and OpenCode (Neon) are the default pair. Use `orchestrino lead` to [choose a native lead](../native/README.md) for planning and synthesis. The host keeps control of edits and tests.
 
 > Preview a native swarm with all available harnesses to check the parser.
 

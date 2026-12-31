@@ -4,9 +4,9 @@ Pick the CLI that plans the work and reviews the answers. Your current client ke
 
 ## Run it
 
-On Linux, install Rust with Cargo and Node 24, then run `bash setup.sh --native` from the checkout. Restart Codex or Claude Code. Add `--opencode` for the separate model-lead plugin. Repair and update retain native mode.
+On Linux, install current stable Rust, Cargo and C build tools, then run `bash setup.sh` from the checkout. Restart Codex or Claude Code. Add `--opencode` for the separate model-lead plugin. Repair and update retain native mode.
 
-For a portable build, download your platform’s artifact from a successful [Native packages run](https://github.com/jameslcowan/orchestrino/actions/workflows/native.yml). Extract both archives, keep the folder together and use `./orchestrino` or `.\orchestrino.exe` in it. Node and signed-in clients are still required. Register the absolute executable path with argument `mcp` in any compatible host.
+For a portable build, download your platform’s artifact from a successful [Native packages run](https://github.com/jameslcowan/orchestrino/actions/workflows/native.yml). Extract the archive and use `./orchestrino` or `.\orchestrino.exe` in it. Sign in to the clients you use. The binary includes the board. OpenCode model teams also need the supplied worker plugin and agents. On Linux, `bash setup.sh --opencode` handles their installation. Register the absolute executable path with argument `mcp` in any compatible host.
 
 ```sh
 orchestrino harnesses
@@ -27,18 +27,26 @@ A dictated lead overrides the default once. `orchestrino lead` shows the current
 
 ## Host and devices
 
-`orchestrino board` serves the [private board](../ROUTING.md#local-work-board) on loopback. Use `orchestrino pair` for a local invitation or `orchestrino remote` for private device instructions. Add `--runner` for model-team launches and `--tailscale` after configuring device access. Native reports appear automatically. QR images and push alerts need the optional packages installed in the runtime’s board folder.
+`orchestrino board` serves the [private board](../ROUTING.md#local-work-board) on loopback. Use `orchestrino pair` for a local invitation or `orchestrino remote` for private device instructions. Add `--runner` for model-team launches and `--tailscale` after configuring device access. Native reports appear automatically. QR images and push alerts are built in. Use `orchestrino open` locally or save the private link from `orchestrino url --remote`.
 
 The package matrix tests Linux x64, macOS Intel and Apple Silicon, and Windows x64. Board hosting and custom executable adapters require Unix permissions. On Windows, use a paired browser for the board. Packaged CLI smoke tests do not guarantee every provider CLI supports each OS.
 
-Rust runs the CLI, MCP server, supervision, native scheduling, journals and HTTP listener. Node adapters share the existing provider checks, OpenCode model teams, SQLite store and device authentication. Native reports remain in the same private run directory as the existing bridge.
+The Rust host handles CLI and MCP calls, scheduling, subscription checks, model teams, board storage and device authentication. It runs without Node. Individual clients may have their own requirements.
+
+## Resource limits
+
+Run `orchestrino resources` to see busy slots and available memory. CLI, MCP and board processes share six client slots by default. Configure `ORCHESTRINO_MAX_PROCESSES` (1–32) consistently across hosts. Workers waiting for a slot still count against the run deadline.
+
+On Linux the launch check reserves 10% of total memory or the smaller cgroup budget, bounded to 256–2048 MiB. Set `ORCHESTRINO_RESERVE_MIB` to change this threshold. It only checks before starting a process.
+
+For hard limits on Linux with a systemd user manager, use `orchestrino guard run "…"`, `orchestrino guard board` or `orchestrino guard mcp`. Each guarded invocation and its descendants share a budget of 512 processes and threads (`ORCHESTRINO_MAX_TASKS`, 16–4096), 25% of physical memory (`ORCHESTRINO_RAM_PERCENT`, 5–80) and 256 MiB swap. Memory throttling starts at four fifths of the configured percentage. Separate invocations have separate budgets.
 
 ## Build and test
 
 ```sh
 cargo test --locked --manifest-path native/Cargo.toml
 cargo build --locked --release --manifest-path native/Cargo.toml
-node native/package.mjs
+bash native/package.sh
 ```
 
-Packaging takes tracked assets from Git HEAD. Output lands in `native/target`. Tests use isolated clients. Real runs consume subscription allowance.
+Output lands in `native/target`. Tests use isolated clients. Real runs consume subscription allowance.

@@ -56,7 +56,7 @@ Save worker lists once for Claude Code, Codex and OpenCode with `--lead`. The br
 | Reset my swarm team | `/team reset swarm` |
 | Delete team fast | `/team delete fast` |
 
-The same settings commands work in a shell with `node bridge/index.mjs team` in place of `/team`. Settings live in the user's Orchestrino config directory (`~/.config/orchestrino/teams.json` by default). They contain names only. Saving an existing name replaces its members. Deleting a team clears its default assignments. `all` and `standard` are built in.
+The same settings commands work in a shell with `orchestrino team` in place of `/team`. Settings live in the user's Orchestrino config directory (`~/.config/orchestrino/teams.json` by default). They contain names only. Saving an existing name replaces its members. Deleting a team clears its default assignments. `all` and `standard` are built in.
 
 **For one run**, put the worker list and any exclusions before the task.
 
@@ -83,14 +83,14 @@ OpenCode's `/lead status` explains the last Auto choice and lists current limits
 | “Show my usage” or “Show my resets” | `/limits` plan allowances, reset times and seven-day activity |
 | “Show my OpenCode limits” | `/usage` OpenCode Go and Console budgets |
 
-The board shows resets in your device’s time zone. OpenCode’s `/limits` and `node usage.mjs` show UTC. Seven-day token totals include cache and count only OpenCode activity. Each provider measures its own subscription across the apps covered by that plan.
+The board shows resets in your device’s time zone. OpenCode’s `/limits` and `orchestrino usage` show UTC. Seven-day token totals include cache and count only OpenCode activity. Each provider measures its own subscription across the apps covered by that plan.
 
 | Plan | Where the reading comes from |
 |---|---|
 | Neon | [Google AI Ultra](https://aistudio.google.com/docs/google-ai-plan-in-other-apps#faq-quota-meter) monthly allowance shared by eligible coding apps |
 | GPT | Codex CLI rate limits for the current login |
 | Claude | [Claude Code](https://code.claude.com/docs/en/commands#usage) session, weekly and reported model limits |
-| Grok | [Grok Build](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/src/extensions/billing.rs) current usage period, with native `grok usage --json` as a fallback |
+| Grok | [Grok Build](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/src/extensions/billing.rs) current usage period through the signed-in client |
 | Copilot | [GitHub Copilot](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/core/src/plugin/provider/github-copilot.ts) monthly AI credits or premium requests on GitHub.com |
 
 Install the current bridge or lead plugin and reload OpenCode. The plugin uses OpenCode’s active OAuth connections for Google, xAI and GitHub.com. It queries fixed provider endpoints and returns only summaries. Native CLI accounts can differ from OpenCode. Usage checks send no model prompts. Missing data stays unknown if the provider changes an interface, the account needs sign-in or the CLI lacks support. The Claude usage control and several provider endpoints are version-dependent.
@@ -107,15 +107,15 @@ The board is optional. Keep the Linux host awake and connected. Use a modern bro
 
 ### Start on the host
 
-From the checkout, use Node 24+ or a compatible older release (22.13+ or 23.4+). Basic pairing, tasks and usage need no npm install.
+After setup, start the embedded board on the host.
 
 ```sh
-node board/server.mjs
+orchestrino board
 ```
 
-Open the single-use link in the terminal and confirm your device. For a new link, run `node board/server.mjs pair` in another terminal on the same machine. The host address is [127.0.0.1:4727](http://127.0.0.1:4727/). Keep pairing links private. Stop with Ctrl+C.
+Open the single-use link in the terminal and confirm your device. For a new link, run `orchestrino pair` in another terminal on the same machine. Use `orchestrino open` to return to [localhost:4727](http://localhost:4727/). A previous pairing at 127.0.0.1 belongs to that address. Keep pairing links private. Stop with Ctrl+C.
 
-- For QR images and background alerts, run `npm ci --prefix board --ignore-scripts` before starting the server.
+- QR images and background alerts are built in. Save the private address from `orchestrino url --remote` after setting up Tailscale. It contains no invitation.
 - For launches, install the [bridge](bridge/README.md), check subscriptions with `orchestrino status` and add `--runner` to the start command.
 
 If you used the old board, visit the original address in the original browser and choose **Import**. It copies cards by ID, skips duplicates and leaves your browser data intact. Browser storage belongs to its [original address](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage).
@@ -123,7 +123,7 @@ If you used the old board, visit the original address in the original browser an
 ### Pair a phone
 
 1. Sign in to Tailscale with the same personal account on the host and phone. Use an untagged host with MagicDNS. Check [Tailscale HTTPS](https://tailscale.com/docs/how-to/set-up-https-certificates) before enabling it. A public certificate log records your machine’s DNS name.
-2. Run `node board/server.mjs remote` for your private address. Restart the board with `node board/server.mjs --tailscale`. Add `--runner` only if paired devices should be able to launch work.
+2. Run `orchestrino remote` for your private address. Restart the board with `orchestrino board --tailscale`. Add `--runner` only if paired devices should be able to launch work.
 3. Verify that port 8443 is unused in `tailscale serve status`. In another terminal run `tailscale serve --bg --https=8443 http://127.0.0.1:4727`. Use [Serve](https://tailscale.com/docs/features/tailscale-serve) only. Do not use Funnel or publish the board on the internet.
 4. From **Devices** in your paired host browser, choose **Pair a device**. Open the private invitation or scan the optional QR code on your phone, tablet or other computer. Confirm there. Each invitation is valid once for 10 minutes. A new invitation replaces the previous unused code for that address.
 5. Use your browser’s **Install** or **Add to Home Screen** action. If the installed app has separate storage, generate another invitation and enter its code in the app. The bell enables alerts. On [iOS and iPadOS 16.4+](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), open the installed app to request push permission.
@@ -159,4 +159,4 @@ With `--lead`, use your system dictation shortcut in the normal OpenCode prompt 
 
 Start with the request and name the lead you want. The [local rules](core/intent.mjs) recognize common phrasing. Questions like “What does swarm do?” pass through. Use an idle main session. A simple switch submitted with Enter in the terminal runs locally. Other clients may generate a brief acknowledgment.
 
-After installing the board dependencies, run `bash tests/install.sh`, `bash tests/bridge-install.sh` and `node --experimental-default-type=module --test tests/*.mjs` to test without model calls. Uninstall with `bash install.sh --remove`, then reload. This preserves edited files, lead preferences and OpenCode session data.
+Test offline with `cargo test --locked --manifest-path native/Cargo.toml`, `bash tests/install.sh` and `bash tests/bridge-install.sh`. The separate client and browser tests use `node --experimental-default-type=module --test tests/*.mjs`. Uninstall with `bash install.sh --remove`, then reload. This preserves edited files, lead preferences and OpenCode session data.
