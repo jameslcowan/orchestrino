@@ -107,7 +107,7 @@ pub fn route(name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
         Some(v) => v.as_array().ok_or("Expected inline files.")?.as_slice(),
         None => &[],
     };
-    let inputs = request::stage(session.dir, files)?;
+    let checked = request::excerpts(files)?;
     let lead = if inventory {
         "host".into()
     } else if let Some(s) = plan["lead"].as_str() {
@@ -169,7 +169,38 @@ pub fn route(name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
         } else {
             "workers"
         };
-        return Ok(format!("Preview · {title} · {} {unit}{calls} · subscription checks passed · no model calls{notes}",workers.len()));
+        let total = workers.len() + if leader.is_some() { 2 } else { 0 };
+        let (role, decision) = if flow == "arena" {
+            ("proposal", "judges")
+        } else {
+            ("assignment", "synthesizes")
+        };
+        let leadership = if let Some(w) = leader {
+            let dual = if workers.contains(&w) {
+                " (also a worker)"
+            } else {
+                ""
+            };
+            format!("{lead} plans and {decision}{dual}")
+        } else {
+            "host leads without extra calls".into()
+        };
+        let context = if plan["context"].as_str().is_some_and(|s| !s.is_empty()) {
+            "included"
+        } else {
+            "none"
+        };
+        let bytes = checked.bytes;
+        let count = workers.len();
+        let excerpts = files.len();
+        let slots = crate::resources::limit()?;
+        return Ok(format!(
+            "Preview · {title} · {count} {unit}{calls} · subscription checks passed · no model calls\n\
+             Planned Orchestrino calls · {total} · one read-only {role} per worker · {leadership}\n\
+             Brief · task included · context {context} · excerpts {excerpts} ({bytes} bytes)\n\
+             Client slots · {slots} shared · workers queue when full\n\
+             No API-key fallback for built-ins. Provider request counts vary.{notes}"
+        ));
     }
     let seconds = match args.get("timeoutSeconds") {
         Some(n) => n.as_u64(),
@@ -187,6 +218,7 @@ pub fn route(name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
     {
         return Err("Use a short non-sensitive label.".into());
     }
+    let inputs = checked.stage(session.dir)?;
     let mut rows: Vec<_> = workers.iter().map(|w| journal::entry(w, "work")).collect();
     if let Some(w) = leader {
         rows.insert(0, journal::entry(w, "plan"));

@@ -21,7 +21,7 @@ fn setting(key: &str, default: u64, min: u64, max: u64) -> Outcome<u64> {
             .ok_or_else(|| format!("Set {key} to an integer from {min} to {max}.")),
     }
 }
-fn limit() -> Outcome<u64> {
+pub(crate) fn limit() -> Outcome<u64> {
     setting(SLOTS, 6, 1, 32)
 }
 

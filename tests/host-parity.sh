@@ -54,6 +54,19 @@ esac
 SH
 
 cli() { (cd "$home" && env -i HOME="$home" PATH="$home/bin" "$exe" "$@" </dev/null); }
+preview() {
+  local result
+  result=$(cli preview "$1")
+  # Compare the original line exactly. Verify only the added receipt separately.
+  if [[ $version == new ]]; then
+    grep -Fq "Planned Orchestrino calls · 4 · one read-only $2 per worker · $3 (also a worker)" <<<"$result"
+    grep -Fxq "Brief · task included · context none · excerpts 0 (0 bytes)" <<<"$result"
+    grep -Fxq "Client slots · 6 shared · workers queue when full" <<<"$result"
+    grep -Fxq "No API-key fallback for built-ins. Provider request counts vary." <<<"$result"
+    result=${result%%$'\n'*}
+  fi
+  printf '%s\n' "$result"
+}
 for version in old new; do
   home="$tmp/$version"
   adapters="$home/.config/orchestrino/harnesses"
@@ -74,9 +87,9 @@ for version in old new; do
     grep -F 'Claude 5h 72% left · reset 2100-01-01 00:00 UTC' "$home/usage"
     cat "$home/usage"
     cli lead local-a
-    cli preview 'Run a native swarm with local-a and local-b to review this'
+    preview 'Run a native swarm with local-a and local-b to review this' assignment 'local-a plans and synthesizes'
     arena='Have local-b lead a native arena with local-a and local-b to review this'
-    cli preview "$arena"
+    preview "$arena" proposal 'local-b plans and judges'
     if cli run 'Run a native swarm with untrusted to review this' 2>"$home/error"; then exit 1; fi
     grep -F 'Unknown native harness "untrusted"' "$home/error"
     if cli run 'Run a native swarm with paid and local-a to review this' 2>"$home/error"; then exit 1; fi

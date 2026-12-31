@@ -20,7 +20,16 @@ const WORKER: &str = r#"#!/bin/sh
 set -eu
 id=${0##*/}
 flag(){ test -f "$HOME/$1"; }
+if flag track; then
+  echo enter >>"$HOME/active"
+  trap 'echo leave >>"$HOME/active"' EXIT
+  /bin/sleep 0.05
+fi
 if [ "$1" = check ]; then
+  if flag files && ! flag "checked-$id"; then
+    for input in "$HOME"/.local/share/orchestrino/briefs/*/inputs; do [ ! -e "$input" ] || exit 11; done
+    : >"$HOME/checked-$id"
+  fi
   api=false
   if flag "block-$id"; then api=true; fi
   printf '{"readOnly":true,"subscription":true,"apiFallback":%s}\n' "$api"
@@ -70,7 +79,9 @@ impl Fixture {
         let bin = home.path().join("bin");
         fs::create_dir(&bin).unwrap();
 
-        for name in ["local-a", "local-b", "local-c"] {
+        for name in [
+            "local-a", "local-b", "local-c", "local-d", "local-e", "local-f",
+        ] {
             let file = dir.join(name);
             fs::write(&file, WORKER).unwrap();
             fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
@@ -183,6 +194,52 @@ fn preview_runs_no_models_and_one_lead_can_also_work() {
 }
 
 #[test]
+fn six_reviewers_include_the_lead_and_only_dispatch_after_preview() {
+    let fx = Fixture::new();
+    fx.flag("arena");
+    let request = "Have local-a lead a native arena with local-a, local-b, local-c, local-d, local-e and local-f to check a secret";
+    fx.flag("track");
+    let run = |op: &str| {
+        let out = fx
+            .command(op)
+            .env("ORCHESTRINO_MAX_PROCESSES", "3")
+            .arg(request)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let preview = run("preview");
+    assert!(preview.contains("Client slots · 3 shared · workers queue when full"));
+    assert!(preview.contains("local-a + local-b + local-c + local-d + local-e + local-f"));
+    assert!(preview.contains("Planned Orchestrino calls · 8 · one read-only proposal per worker"));
+    assert!(preview.contains("local-a plans and judges (also a worker)"));
+    assert!(preview.contains("No API-key fallback for built-ins"));
+    assert!(!preview.contains("secret"));
+    assert!(fx.calls().is_empty());
+    assert!(run("run").contains("decision by local-a"));
+    let trace = fx.calls();
+    assert_eq!(trace.lines().count(), 8);
+    assert_eq!(trace.lines().next(), Some("local-a plan"));
+    assert_eq!(trace.lines().last(), Some("local-a synthesize"));
+    for suffix in 'a'..='f' {
+        assert!(trace.contains(&format!("local-{suffix} work")));
+    }
+    let mut active = 0;
+    for event in fs::read_to_string(fx.0.path().join("active"))
+        .unwrap()
+        .lines()
+    {
+        active += if event == "enter" { 1 } else { -1 };
+        assert!((0..=3).contains(&active));
+    }
+    assert_eq!(active, 0);
+    fx.flag("block-local-f");
+    fx.cli("run", request, false);
+    assert_eq!(fx.calls(), trace);
+}
+
+#[test]
 fn another_harness_can_judge_a_native_arena() {
     let fx = Fixture::new();
     fx.flag("arena");
@@ -267,6 +324,12 @@ fn mcp_lead_can_use_staged_files_and_journal_omits_them() {
     fx.flag("files");
     let args = json!({"request":"Run a native swarm with local-a and local-b to check the parser",
         "nativeLead":"local-b","context":"context-marker","files":[{"path":"example.txt","text":"source-marker"}]});
+    let mut preview = args.clone();
+    preview["dryRun"] = json!(true);
+    preview["files"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"path":"hidden.txt","text":"é"}));
     let mut child = fx
         .command("mcp")
         .stdin(Stdio::piped())
@@ -280,6 +343,11 @@ fn mcp_lead_can_use_staged_files_and_journal_omits_them() {
         (
             2,
             "tools/call",
+            json!({"name":"orchestrino_run","arguments":preview}),
+        ),
+        (
+            3,
+            "tools/call",
             json!({"name":"orchestrino_run","arguments":args}),
         ),
     ] {
@@ -292,6 +360,26 @@ fn mcp_lead_can_use_staged_files_and_journal_omits_them() {
         let msg: Value = serde_json::from_str(&replies.next().unwrap().unwrap()).unwrap();
         assert_eq!(msg["id"], id);
         if id == 2 {
+            let text = msg["result"]["content"][0]["text"].as_str().unwrap();
+            assert!(text
+                .contains("Planned Orchestrino calls · 4 · one read-only assignment per worker"));
+            assert!(text.contains("context included · excerpts 2 (15 bytes)"));
+            for secret in [
+                "example.txt",
+                "hidden.txt",
+                "source-marker",
+                "context-marker",
+                "check the parser",
+            ] {
+                assert!(!text.contains(secret));
+            }
+            assert!(fx.calls().is_empty());
+            // Require the run to preflight with no excerpts on disk too.
+            for id in ["local-a", "local-b"] {
+                fs::remove_file(fx.0.path().join(format!("checked-{id}"))).unwrap();
+            }
+        }
+        if id == 3 {
             assert_eq!(msg["result"]["isError"], false, "{msg}");
             assert!(msg["result"]["content"][0]["text"]
                 .as_str()

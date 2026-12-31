@@ -196,13 +196,19 @@ pub fn plan(args: &Value) -> Outcome<Option<Value>> {
     ))
 }
 
-pub fn stage(dir: &Path, files: &[Value]) -> Outcome<Vec<String>> {
+pub struct Excerpts<'a> {
+    entries: Vec<(&'a str, &'a str)>,
+    pub bytes: usize,
+}
+
+// Validate in memory so a preview or a failed roster never stages the brief.
+pub fn excerpts(files: &[Value]) -> Outcome<Excerpts<'_>> {
     let err = "Use distinct safe relative names and at most 128 KiB of sanitized text.";
     if files.len() > 12 {
         return Err(err.into());
     }
     let mut bytes = 0;
-    let mut names = Vec::new();
+    let mut entries = Vec::new();
     for item in files {
         let path = item["path"].as_str().ok_or(err)?;
         let text = item["text"].as_str().ok_or(err)?;
@@ -210,22 +216,44 @@ pub fn stage(dir: &Path, files: &[Value]) -> Outcome<Vec<String>> {
         if item.as_object().unwrap().len()!=2||path.len()>240||bytes>131072||text.contains('\0')||
         path.split('/').any(|s|!re!(r"^[a-zA-Z0-9_-][a-zA-Z0-9_. -]*$").is_match(s)||s.ends_with([' ','.'])||
         re!(r"(?i)^(?:claude\.md|agents\.md|opencode\.jsonc?|credentials.*|auth\.json|service\.json|id_rsa.*|id_ed25519.*)$|\.(?:env|key|pem|pfx|p12|kdbx)$|^(?:con|nul|prn|aux|com[0-9]|lpt[0-9])(?:\.|$)").is_match(s)){return Err(err.into())}
-        let name = format!("inputs/{path}");
-        let dest = dir.join(&name);
-        fs::create_dir_all(dest.parent().unwrap()).map_err(|_| err)?;
-        let mut opts = OpenOptions::new();
-        opts.create_new(true).write(true);
-        #[cfg(unix)]
+        let p = Path::new(path);
+        if entries
+            .iter()
+            .any(|&(other, _)| p.starts_with(other) || Path::new(other).starts_with(p))
         {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o400);
+            return Err(err.into());
         }
-        opts.open(dest)
-            .and_then(|mut f| f.write_all(text.as_bytes()))
-            .map_err(|_| err)?;
-        names.push(name)
+        entries.push((path, text));
     }
-    Ok(names)
+    Ok(Excerpts { entries, bytes })
+}
+
+impl Excerpts<'_> {
+    pub fn stage(self, dir: &Path) -> Outcome<Vec<String>> {
+        let err = "Cannot stage these excerpts. Use distinct file names.";
+        let mut names = Vec::new();
+        if !self.entries.is_empty() {
+            // Never follow an inputs directory left by a client during checks.
+            fs::create_dir(dir.join("inputs")).map_err(|_| err)?;
+        }
+        for (path, text) in self.entries {
+            let name = format!("inputs/{path}");
+            let dest = dir.join(&name);
+            fs::create_dir_all(dest.parent().unwrap()).map_err(|_| err)?;
+            let mut opts = OpenOptions::new();
+            opts.create_new(true).write(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o400);
+            }
+            opts.open(dest)
+                .and_then(|mut f| f.write_all(text.as_bytes()))
+                .map_err(|_| err)?;
+            names.push(name)
+        }
+        Ok(names)
+    }
 }
 
 #[cfg(test)]
@@ -307,14 +335,19 @@ mod tests {
             "a\\b",
         ] {
             assert!(
-                stage(temp.path(), &[json!({"path":path,"text":"test"})]).is_err(),
+                excerpts(&[json!({"path":path,"text":"test"})]).is_err(),
                 "{path}"
             )
         }
-        assert_eq!(
-            stage(temp.path(), &[json!({"path":"src/main.rs","text":"test"})]).unwrap(),
-            ["inputs/src/main.rs"]
-        );
-        assert!(stage(temp.path(), &[json!({"path":"src/main.rs","text":"again"})]).is_err())
+        let file = json!({"path":"src/main.rs","text":"test"});
+        let folder = json!({"path":"src","text":"hidden"});
+        for pair in [[&file, &file], [&file, &folder], [&folder, &file]] {
+            assert!(excerpts(&pair.map(Clone::clone)).is_err());
+        }
+        let files = [file];
+        let checked = excerpts(&files).unwrap();
+        assert!(!temp.path().join("inputs").exists());
+        assert_eq!(checked.stage(temp.path()).unwrap(), ["inputs/src/main.rs"]);
+        assert!(excerpts(&files).unwrap().stage(temp.path()).is_err())
     }
 }
