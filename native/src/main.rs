@@ -2,6 +2,7 @@
 //! executable, never via a project path supplied by the calling client.
 mod engine;
 mod journal;
+mod mcp;
 mod policy;
 mod process;
 use serde_json::{json, Value};
@@ -73,9 +74,10 @@ fn cli(args: &[String]) -> Outcome<String> {
         .unwrap_or(("help", &[]));
     let cancel = AtomicBool::new(false);
     match op {
+        "mcp" if rest.is_empty() => mcp::serve().map(|_|String::new()),
         "--version" | "-V" => Ok(env!("CARGO_PKG_VERSION").into()),
         "--help" | "-h" | "help" => {
-            Ok("orchestrino harnesses | lead [id|host] | preview REQUEST | run REQUEST\n            swarm TASK | arena TASK | team OPTIONS | usage | status | doctor | setup | connect".into())
+            Ok("orchestrino mcp | harnesses | lead [id|host] | preview REQUEST | run REQUEST\n            swarm TASK | arena TASK | team OPTIONS | usage | status | doctor | setup | connect".into())
         }
         "usage" => rpc(
             json!({"action":"usage"}),
