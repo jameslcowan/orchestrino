@@ -57,6 +57,8 @@ impl Route {
 // with known lengths. Never pass ambiguous lengths, upgrade or pipeline data.
 fn exchange(client: &mut TcpStream, route: &Route) -> Result<(), u16> {
     let io_error = |_: io::Error| 503u16;
+    // macOS inherits the listener's nonblocking mode. Wait for split requests up to the timeout.
+    client.set_nonblocking(false).map_err(io_error)?;
     client
         .set_read_timeout(Some(Duration::from_secs(15)))
         .map_err(io_error)?;
