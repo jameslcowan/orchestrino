@@ -46,6 +46,7 @@ function fixture(t) {
           console.log(JSON.stringify({ jsonrpc: "2.0", id, result }))
         })
       }
+      assert.equal(option("--reasoning-effort"), "medium")
       assert.equal(option("--deny"), "*")
       assert.equal(option("--tools"), "read_file")
       assert.equal(option("--disallowed-tools"), "read_file,Agent")
@@ -87,6 +88,13 @@ function fixture(t) {
 }
 
 const [grok, agy] = extra
+test("invalid Grok effort is rejected before dispatch", async t => {
+  const { job, calls } = fixture(t)
+  process.env.ORCHESTRINO_GROK_EFFORT = "wrong"
+  await assert.rejects(grok.run(job), /ORCHESTRINO_GROK_EFFORT/)
+  assert.equal(calls(), "")
+})
+
 test("native Grok and Antigravity receive only a read-only brief and report cumulative text", async t => {
   const { job, put, calls } = fixture(t)
   for (const peer of extra) {

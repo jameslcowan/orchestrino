@@ -43,6 +43,9 @@ async function grokBilling(proc) {
 async function invoke(cli, signal, directory, job) {
   signal?.throwIfAborted()
   const grok = cli === "grok"
+  const effort = process.env.ORCHESTRINO_GROK_EFFORT ?? "medium"
+  if (grok && !["low", "medium", "high", "xhigh"].includes(effort))
+    throw Error("Set ORCHESTRINO_GROK_EFFORT to low, medium, high or xhigh.")
   const overrides = grok ? /^(XAI|GROK)_/i : /^(GOOGLE|AGY|GEMINI|ANTIGRAVITY)_/i
   if (Object.entries(process.env).some(([key, value]) => value && overrides.test(key)))
     throw Error("Provider environment override detected. Unset provider variables and restart the host.")
@@ -107,7 +110,7 @@ async function invoke(cli, signal, directory, job) {
     const content = job.prompt + "\nUse only this inline data. Do not invoke tools.\n" + JSON.stringify(job.files ?? [])
     const proc = call(grok ? ["--tools", "read_file", "--disallowed-tools", "read_file,Agent", "--deny", "*",
       "--permission-mode", "dontAsk", "--no-memory", "--no-subagents", "--disable-web-search", "--max-turns", "1",
-      "--verbatim", "--output-format", "streaming-json", "-p"] :
+      "--reasoning-effort", effort, "--verbatim", "--output-format", "streaming-json", "-p"] :
       ["--mode", "plan", "--model", neon, "--disable-slash-commands", "--input-format", "stream-json", "--output-format", "stream-json"])
     let text = "", answer, failed = false
     createInterface({ input: proc.child.stdout }).on("line", line => {

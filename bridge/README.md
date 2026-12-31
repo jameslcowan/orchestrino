@@ -34,6 +34,8 @@ Run `orchestrino harnesses` to check sign-ins. Named teams require every member.
 
 Only the host applies and tests changes. Send up to 12 sanitized inline `{path, text}` excerpts (128 KiB total). Built-ins use read-only temporary copies or inline data. The bridge removes staged files. OpenCode archives sessions. [Google's Ultra pilot](https://opencode.ai/docs/providers/#google) permits logging and human review.
 
+Grok Build uses medium reasoning by default. Set `ORCHESTRINO_GROK_EFFORT` to `low`, `medium`, `high` or `xhigh` in the host environment. Higher settings may need a longer run. This leaves your Grok model and standalone CLI settings unchanged.
+
 Native workers have 300 seconds by default. Set MCP `timeoutSeconds` or `ORCHESTRINO_TIMEOUT_SECONDS` (10–1800) below your host's tool timeout. Successful replies survive sibling failures. The paired board shows the latest 50 runs. Private reports in `~/.local/share/orchestrino/runs/` persist until deleted, including incomplete drafts when available. Replies can quote inputs. Keep secrets out.
 
 ### Add a CLI
