@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Orchestrino — Your AI agents, in concert</title>
-  <meta name="description" content="Coordinate coding agents in Claude Code, Codex or OpenCode with your existing subscriptions. Run a swarm from your phone with a private work board.">
+  <meta name="description" content="Run your signed-in coding tools together. Preview who receives the brief, compare independent reviews and check results from your phone.">
   <meta name="theme-color" content="#faf9f4">
   <meta property="og:title" content="Orchestrino — Your AI agents, in concert">
   <meta property="og:description" content="One request, multiple coding agents. See a five-agent arena and a three-agent swarm in action.">
@@ -26,10 +26,10 @@
   <header class="wrap">
     <a class="brand" href="#top" aria-label="Orchestrino home"><img src="assets/mark.svg" alt="" width="37" height="34">Orchestrino</a>
     <nav aria-label="Main">
-      <a href="#replay">How it works</a>
+      <a href="#preview">How it works</a>
       <a href="#board">Mobile<span> board</span></a>
       <a href="#install">Install</a>
-      <a href="https://github.com/jameslcowan/orchestrino#readme">Docs <svg class="icon"><use href="#external"/></svg></a>
+      <a href="https://github.com/jameslcowan/orchestrino/tree/feature/rust-host#readme">Docs <svg class="icon"><use href="#external"/></svg></a>
     </nav>
     <a class="github button" href="https://github.com/jameslcowan/orchestrino"><img src="assets/github.svg" alt="" width="20" height="20">GitHub <svg class="icon"><use href="#external"/></svg></a>
   </header>
@@ -38,7 +38,7 @@
       <div class="wrap">
         <div class="pitch">
           <h1 id="intro">Your AI agents,<br>in concert<span>.</span></h1>
-          <p>Bring your AI subscriptions together in Claude Code, Codex or OpenCode. Start with one assistant, then add others to split the work or compare solutions.</p>
+          <p>Ask the coding tools you already pay for to review one change. Compare their answers or split the work. Your current tool makes the edits.</p>
           <div class="actions">
             <a class="button primary" href="#install"><svg class="icon"><use href="#prompt"/></svg>Get started</a>
             <a class="button" id="watch" href="#replay"><svg class="icon play"><use href="#triangle"/></svg>Watch replay</a>
@@ -51,7 +51,7 @@
       </div>
     </section>
     <div class="providers">
-      <ul class="wrap" aria-label="Supported subscriptions">
+      <ul class="wrap" aria-label="OpenCode model connections">
         <li><img src="assets/claude.svg" alt="">Claude</li>
         <li><img src="assets/openai.svg" alt="">ChatGPT</li>
         <li><img src="assets/gemini.svg" alt="">Gemini</li>
@@ -59,16 +59,37 @@
         <li><img src="assets/githubcopilot.svg" alt="">GitHub Copilot</li>
       </ul>
     </div>
+    <section id="preview" class="wrap" aria-labelledby="preview-title">
+      <div>
+        <h2 id="preview-title">Know who gets<br> the brief<span>.</span></h2>
+        <p class="sub">Start in Codex or Claude Code. Ask for a native review to use the tools signed in on your computer. Each reviewer gets the task and any excerpts you share.</p>
+        <p>Prefer OpenCode? Its plugin can bring together the five model connections above.</p>
+      </div>
+      <div class="receipt">
+        <div class="receipt-head"><strong>Native arena</strong><span>Example · No calls made</span></div>
+        <p>“Compare two fixes for a double booking.”</p>
+        <ul aria-label="Six independent reviewers">
+          <li>Claude Code</li><li>Codex</li><li>OpenCode</li>
+          <li>Grok Build</li><li>GitHub Copilot</li><li>Antigravity</li>
+        </ul>
+        <div class="controls" hidden>
+          <label><input id="native-lead" type="checkbox"> Let Claude Code lead</label>
+          <label><input id="native-block" type="checkbox"> Simulate a Codex sign-out</label>
+        </div>
+        <p id="native-example" role="status"><strong>6 planned calls.</strong> Each tool gives an independent answer. You choose what to keep.</p>
+        <p class="note">One brief · Two code excerpts · Any of the six can lead on this Rust preview.</p>
+      </div>
+    </section>
     <section id="replay" class="wrap block" aria-labelledby="replay-title">
       <div class="section-head">
-        <h2 id="replay-title">How it works</h2>
+        <h2 id="replay-title">Replay a real run</h2>
         <div class="switch" role="group" aria-label="Choose a recorded workflow" hidden>
           <button aria-controls="arena" aria-pressed="true">Arena</button>
           <button aria-controls="swarm" aria-pressed="false">Swarm</button>
         </div>
       </div>
       <article id="arena" data-duration="60.759">
-        <p class="sub">Five agents made independent proposals. A fresh Neon session judged all five without seeing their names, including the proposal from Neon’s own worker.</p>
+        <p class="sub">Five OpenCode models made independent proposals. A fresh Neon session judged all five without seeing their names, including the proposal from Neon’s own worker.</p>
         <div class="record">
           <div class="quote">
             <span>Orchestrino vs. Quota Boss</span>
@@ -108,7 +129,7 @@
             <div class="caption">Select an agent to read a summary. Timings come from the recorded run.</div>
           </div>
         </div>
-        <p class="source">This run used the new five-worker mode and source notes from <a href="https://github.com/jameslcowan/orchestrino/tree/467c5ee81b4122bad6254b1d3a2c6f472827a25f">Orchestrino</a> and <a href="https://github.com/CrazyToto/quota-boss/tree/2a9ceeb9dde5825f0b71b3bac52c49b5e9b49750">Quota Boss</a>. This replay uses no model calls.</p>
+        <p class="source">This run used five model connections and source notes from <a href="https://github.com/jameslcowan/orchestrino/tree/467c5ee81b4122bad6254b1d3a2c6f472827a25f">Orchestrino</a> and <a href="https://github.com/CrazyToto/quota-boss/tree/2a9ceeb9dde5825f0b71b3bac52c49b5e9b49750">Quota Boss</a>. This replay uses no model calls.</p>
       </article>
       <article id="swarm" data-duration="13.838">
         <p class="sub">A swarm splits a task. ChatGPT planned this demo, Copilot defined the checks, and Claude combined their work. Codex edited and tested the files.</p>
@@ -149,19 +170,19 @@
       </details>
       <details class="build">
         <summary>How we built this page</summary>
-        <p><strong>Orchestrino.</strong> We used <a href="https://github.com/jameslcowan/orchestrino/blob/main/bridge/SKILL.md">the same skill you can install</a> to run the comparison and plan the site. Select Swarm above to see how Claude suggested turning the musical score into a timeline.</p>
+        <p><strong>Orchestrino.</strong> We used <a href="https://github.com/jameslcowan/orchestrino/blob/feature/rust-host/bridge/SKILL.md">the same skill you can install</a> to run the comparison and plan the site. Select Swarm above to see how Claude suggested turning the musical score into a timeline.</p>
         <p><strong>Frontend design.</strong> The frontend-design skill guided the layout. We paired an original conductor illustration with five blue staff lines and turned the agents’ recorded start and finish times into selectable tracks.</p>
         <p><strong>Browser testing.</strong> We used agent-browser to try both replays, switch installers and check the page on small screens. One tablet check caught a musical note overlapping a button.</p>
-        <p><a href="https://github.com/jameslcowan/orchestrino/tree/main/docs">View the page source</a></p>
+        <p><a href="https://github.com/jameslcowan/orchestrino/tree/feature/rust-host/docs">View the page source</a></p>
       </details>
     </section>
     <section id="board" aria-labelledby="board-title">
       <div class="wrap block">
         <div>
-          <h2 id="board-title">Run a swarm from your phone</h2>
-          <p class="sub">Host the optional board on your laptop or VPS. Pair your phone over Tailscale with a QR code. Open <strong>Needs you</strong> for pending reviews and interrupted work. Save the private link on your phone or use <code>orchestrino open</code> on the host.</p>
-          <p class="sub">Check the remaining allowance and next reset for each of five plans, where reported. Times use your phone’s clock. Two clients can share the same allowance.</p>
-          <p>Sample board · <a href="assets/board-phone.png">Phone</a> · <a href="assets/board-desktop.png">Desktop</a> · <a href="assets/board-usage.png">Usage</a></p>
+          <h2 id="board-title">Review from your phone</h2>
+          <p class="sub">Pair a phone, tablet or computer over Tailscale. Keep your Linux host online. Use <strong>Needs you</strong> to find pending reviews and interrupted runs.</p>
+          <p class="sub">Native reports are read-only. Add <code>--runner</code> on the host to launch one OpenCode team at a time. The team can propose changes without shell or repository access.</p>
+          <p>Sample board · <a class="compact" href="assets/board-phone.png">Phone</a> · <a class="compact" href="assets/board-desktop.png">Desktop</a> · <a class="compact" href="assets/board-usage.png">Usage</a></p>
           <a href="#usage" id="see-usage" hidden>Preview usage &amp; resets</a>
           <a href="https://github.com/jameslcowan/orchestrino/blob/feature/rust-host/ROUTING.md#local-work-board">Set up your private board <svg class="icon"><use href="#external"/></svg></a>
         </div>
@@ -225,9 +246,11 @@
                 <progress aria-label="Grok remaining" value="83" max="100"></progress><small>Weekly · Resets Monday at noon</small></li>
               <li><img src="assets/githubcopilot.svg" alt="">Copilot <b>58% left</b>
                 <progress aria-label="Copilot remaining" value="58" max="100"></progress><small>Monthly · Resets on the 1st at noon</small></li>
+              <li><img src="assets/gemini.svg" alt="">Antigravity <b>40% left</b>
+                <progress aria-label="Antigravity remaining" value="40" max="100"></progress><small>5 hours · Resets today at 6 PM</small></li>
             </ul>
           </div>
-          <p class="caption">Demo only. No live accounts or calls.</p>
+          <p class="caption">OpenCode team demo · No live accounts or calls.</p>
         </div>
       </div>
     </section>
@@ -235,7 +258,7 @@
       <div class="wrap block">
         <div class="commands">
           <h2 id="start-title">Get started</h2>
-          <p class="sub">One signed-in client is enough. Run these commands on Linux with Git, current stable Rust, Cargo and C build tools. <a href="#walkthrough" id="try-demo" hidden>Try the demo</a></p>
+          <p class="sub">Rust preview · Linux with Git, Bash, GNU coreutils, Rust stable, Cargo and C build tools. <a href="#walkthrough" id="try-demo" hidden>Try the demo</a></p>
           <div class="switch" role="group" aria-label="Choose your coding client" hidden>
             <button aria-controls="bridge" aria-pressed="true">Codex or Claude Code</button>
             <button aria-controls="plugin" aria-pressed="false">OpenCode</button>
@@ -248,12 +271,12 @@ cd orchestrino &amp;&amp;
 bash setup.sh</code></pre>
               <button class="copy" hidden><svg class="icon"><use href="#copy"/></svg><span aria-live="polite">Copy</span></button>
             </div>
-            <p>Type <code>run</code> to send the sample or press Enter to skip. For a guided preview inside your client, restart it and say <strong>“Walk me through Orchestrino setup.”</strong></p>
+            <p>In terminal setup, type <code>run</code> to send the sample or press Enter to skip. For a guided preview inside your client, restart it and say <strong>“Walk me through Orchestrino setup.”</strong></p>
             <details class="try">
               <summary>Delegate directly from Codex</summary>
-              <p>With the <a href="https://github.com/jameslcowan/orchestrino/tree/feature/rust-host/native">Rust runtime</a>, any of the six clients can lead. Say “Have Claude Code lead a native arena with Codex and Grok Build to compare two designs.” Your current client keeps control of edits.</p>
+              <p>Any of the six can lead a native swarm or arena. Try “Have Claude Code lead a native arena with Codex and Grok Build to compare two fixes.”</p>
               <p>Try “Preview a native swarm with Claude Code and OpenCode to check the parser.” The preview checks both connections without calling the workers. Your chat client may use its own quota.</p>
-              <p>Opus in Claude Code and Neon in OpenCode are the default pair. You can also name Codex, Copilot, Antigravity or Grok Build. <a href="https://github.com/jameslcowan/orchestrino/blob/main/bridge/README.md#native-swarm">See supported clients</a></p>
+              <p>Opus in Claude Code and Neon in OpenCode are the default pair. You can also name Codex, Copilot, Antigravity or Grok Build. <a href="https://github.com/jameslcowan/orchestrino/blob/feature/rust-host/bridge/README.md#native-swarm">See supported clients</a></p>
             </details>
           </article>
           <article id="plugin">
@@ -264,9 +287,10 @@ cd orchestrino &amp;&amp;
 bash setup.sh --opencode</code></pre>
               <button class="copy" hidden><svg class="icon"><use href="#copy"/></svg><span aria-live="polite">Copy</span></button>
             </div>
-            <p>After restarting OpenCode 2.6.7, type <code>/orchestrino-setup</code> or say <strong>“Walk me through Orchestrino setup.”</strong></p>
+            <p>Restart OpenCode and type <code>/orchestrino-setup</code> or say <strong>“Walk me through Orchestrino setup.”</strong></p>
             <details class="try">
               <summary>Build a team in OpenCode</summary>
+              <p>Tested with OpenCode 2.6.7. Native OpenCode reviews use the <a href="https://aistudio.google.com/docs/google-ai-plan-in-other-apps">Google AI Ultra pilot</a>, scheduled through January 9, 2027. Antigravity has a separate allowance.</p>
               <p>Use <code>/connect</code> to sign in, <code>/leads</code> to choose a lead and <code>/limits</code> to check usage. Try <code>/team preview swarm with GPT and Claude to review a change</code> before launching a task.</p>
               <a href="https://github.com/jameslcowan/orchestrino/blob/feature/rust-host/ROUTING.md#workflows">Explore all six workflows <svg class="icon"><use href="#external"/></svg></a>
             </details>
@@ -274,14 +298,16 @@ bash setup.sh --opencode</code></pre>
           <details class="try">
             <summary>Connect, troubleshoot or update</summary>
             <p>To inspect the install first, add <code>--dry-run</code> to the setup command. Orchestrino won’t fall back to API keys. Provider limits and overage settings still apply.</p>
+            <p>After updating, restart your coding client. If it asks for <code>native/adapter.mjs</code>, reconnect its Orchestrino MCP server.</p>
             <dl>
               <dt><code>orchestrino setup</code></dt><dd>Resume setup</dd>
               <dt><code>orchestrino connect</code></dt><dd>Add a connection</dd>
               <dt><code>orchestrino doctor</code></dt><dd>Check what’s ready</dd>
+              <dt><code>orchestrino doctor --compat</code></dt><dd>Check client flags</dd>
               <dt><code>orchestrino repair</code></dt><dd>Reapply setup from your checkout</dd>
-              <dt><code>orchestrino update</code></dt><dd>Update Orchestrino</dd>
+              <dt><code>orchestrino update</code></dt><dd>Fast-forward a clean <code>feature/rust-host</code> checkout</dd>
             </dl>
-            <a href="https://github.com/jameslcowan/orchestrino#readme">Read the setup guide <svg class="icon"><use href="#external"/></svg></a>
+            <a href="https://github.com/jameslcowan/orchestrino/tree/feature/rust-host#readme">Read the setup guide <svg class="icon"><use href="#external"/></svg></a>
           </details>
         </div>
         <div id="walkthrough" role="group" aria-label="First review simulation" hidden>
@@ -295,7 +321,7 @@ bash setup.sh --opencode</code></pre>
               <option data-host="Codex" data-worker="Claude Code" data-plan="Claude">Codex + Claude Code</option>
               <option data-host="Codex" data-worker="Grok Build" data-plan="SuperGrok">Codex + Grok Build</option>
               <option data-host="Codex" data-worker="OpenCode" data-plan="Google AI Ultra">Codex + OpenCode</option>
-              <option data-host="Codex" data-worker="Antigravity" data-plan="Google AI">Codex + Antigravity</option>
+              <option data-host="Codex" data-worker="Antigravity" data-plan="Google AI Ultra">Codex + Antigravity</option>
               <option data-host="Claude Code" data-worker="GitHub Copilot" data-plan="GitHub Copilot">Claude Code + Copilot</option>
               <option data-host="OpenCode" data-plan="Google AI Ultra">OpenCode only</option>
             </select>
@@ -323,7 +349,7 @@ bash setup.sh --opencode</code></pre>
   </main>
   <footer class="wrap">
     <a class="brand" href="#top" aria-label="Orchestrino home"><img src="assets/mark.svg" alt="" width="29" height="26">Orchestrino</a>
-    <a href="https://github.com/jameslcowan/orchestrino/blob/main/LICENSE">MIT License</a>
+    <a href="https://github.com/jameslcowan/orchestrino/blob/feature/rust-host/LICENSE">MIT License</a>
     <a href="https://github.com/jameslcowan/orchestrino">GitHub <svg class="icon"><use href="#external"/></svg></a>
   </footer>
 </body>

@@ -126,7 +126,7 @@ function example() {
   byId("reviewer").textContent = reviewer
   byId("host").textContent = host === "OpenCode" ? "your terminal" : host
   byId("plan").textContent = plan
-  const request = "a native swarm with " + reviewer + " to review the latest change."
+  const request = "a native swarm with " + reviewer + " to suggest how to avoid double bookings."
   byId("phrase").textContent = host === "OpenCode" ? 'orchestrino preview "Run ' + request + '"' : "Preview " + request
 }
 byId("clients").onchange = example
@@ -173,3 +173,19 @@ for (const button of document.querySelectorAll(".copy")) {
     setTimeout(() => { label.textContent = "Copy" }, 2500)
   }
 }
+// Local example of the native arena. No accounts, prompts or network requests.
+const lead = byId("native-lead")
+const blocked = byId("native-block")
+function receipt() {
+  const result = byId("native-example")
+  const title = document.createElement("strong")
+  title.textContent = (blocked.checked ? 0 : lead.checked ? 8 : 6) + " planned calls. "
+  result.replaceChildren(title, blocked.checked
+    ? "This team requires Codex. Sign back in or change the team. Nobody receives the brief."
+    : lead.checked
+      ? "Six reviewers still answer. Claude Code also sets the criteria and judges the anonymous proposals."
+      : "Each tool gives an independent answer. You choose what to keep.")
+}
+lead.onchange = blocked.onchange = receipt
+lead.parentElement.parentElement.hidden = false
+receipt()

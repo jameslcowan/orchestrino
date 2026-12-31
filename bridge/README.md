@@ -63,6 +63,7 @@ The bridge checks sign-in types, model IDs and provider settings before dispatch
 
 ## Maintenance
 
+- After an upgrade, reconnect Orchestrino in your client or restart the client. A process still running the old MCP server can ask for `native/adapter.mjs` or report “Keep the executable beside the native, bridge and board directories.” If the message persists, check your installation with `orchestrino doctor` and run `orchestrino repair` from a trusted checkout.
 - Check sign-ins with `orchestrino status` or `/orchestrino-check` in OpenCode. Each blocked route gets a reason and a corrective action. Preview the lead, workers and reasons with `orchestrino preview "Run an arena with all five to compare A and B"`.
 - If a route is blocked, check sign-ins, API-key environment variables, custom endpoints and compaction models. New OpenCode provider formats may need a guard update.
 - If Codex times out, set `tool_timeout_sec = 360` under `[mcp_servers.orchestrino]` in its user config. Headless clients must allow MCP requests through their approval policy.
