@@ -66,7 +66,7 @@ if [[ -f $receipt ]]; then
     core/{intent,routing,team,preferences}.mjs native/{adapter,request,board-adapter}.mjs \
     plugins/neon-requests/{usage,quota-claude}.mjs board/{notifications,reports,runner,server,store}.mjs \
     board/{board,lanes,notify,sw,theme}.js board/{index.html,board.css,apple-touch-icon.png,icon-192.png,icon-512.png,manifest.webmanifest,package.json,package-lock.json} \
-    docs/assets/{mark,claude,gemini,githubcopilot,grok,openai}.svg docs/assets/{dm-sans.woff2,DM-Sans-LICENSE.txt,Lobe-Icons-LICENSE.txt}; do
+    docs/assets/{mark,claude,gemini,githubcopilot,grok,openai}.svg docs/assets/{dm-sans.woff2,DM-Sans-LICENSE.txt,type.css,source-serif-4.woff2,inter.woff2,Inter-LICENSE.txt,Source-Serif-4-LICENSE.txt,Lobe-Icons-LICENSE.txt}; do
     managed "$app/$f" || continue
     verify "$app/$f"
     retire+=("$app/$f")

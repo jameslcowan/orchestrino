@@ -253,7 +253,8 @@ detail.onclose = () => {
     queueOrigin = null
     const rows = [...$("decisions").children]
     const target = rows.find(el => el.dataset.key === key) || rows[Math.min(index, rows.length - 1)] || $("add")
-    target.focus({ preventScroll: true })
+    // A keyboard user can move focus before the asynchronous close event.
+    if (!$("decisions").contains(document.activeElement)) target.focus({ preventScroll: true })
   }
 }
 async function perform(fn, error = "warning") {
@@ -813,7 +814,8 @@ function attention() {
       if (!item.review && (viewing?.native === item.id || viewing?.id === item.id) && !$("detail-error").textContent) inspected(item.key)
     }, "decision" + (item.review ? "" : " problem"))
     row.dataset.key = item.key
-    const title = node("span", item.title, "decision-title")
+    const title = node("span", undefined, "decision-title")
+    title.append(node("span", item.title))
     const who = item.native ? "Native" : names[item.name] || "Team"
     title.append(node("small", who + " · " + item.label + (item.at ? " · " + time(item.at) : "")))
     const icon = agent(item.name).querySelector("img") || agent().querySelector("img")

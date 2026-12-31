@@ -82,7 +82,13 @@ pub fn asset(path: &str) -> Option<Reply> {
         "icon-512.png",
         "apple-touch-icon.png"
     );
-    assets!("docs/assets", "font/woff2", "dm-sans.woff2");
+    assets!("docs/assets", "text/css", "type.css");
+    assets!(
+        "docs/assets",
+        "font/woff2",
+        "inter.woff2",
+        "source-serif-4.woff2"
+    );
     assets!(
         "docs/assets",
         "image/svg+xml",
