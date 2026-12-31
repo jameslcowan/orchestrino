@@ -219,3 +219,6 @@ impl<'a> Client<'a> {
         self.until.min(Instant::now() + Duration::from_secs(15))
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests;

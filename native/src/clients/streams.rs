@@ -255,3 +255,34 @@ impl Output {
         Ok(())
     }
 }
+
+#[test]
+fn denied_actions_and_failed_turns_never_count_as_answers() {
+    for (bin, frame) in [
+        (
+            "claude",
+            json!({"type":"result","subtype":"success","is_error":true,"result":"SECRET"}),
+        ),
+        (
+            "claude",
+            json!({"type":"result","subtype":"success","is_error":false,"permission_denials":[{}],"result":"SECRET"}),
+        ),
+        ("codex", json!({"type":"turn.completed"})),
+        (
+            "codex",
+            json!({"type":"item.started","item":{"type":"command_execution"}}),
+        ),
+        ("grok", json!({"type":"tool_call"})),
+        (
+            "agy",
+            json!({"event":"result","result":{"status":"ERROR","response":"SECRET"}}),
+        ),
+    ] {
+        let mut output = Output::default();
+        assert_eq!(
+            output.frame(bin, &frame, &mut |_| panic!()).unwrap_err(),
+            FAILED
+        );
+        assert!(output.complete.is_none());
+    }
+}

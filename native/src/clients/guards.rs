@@ -241,3 +241,26 @@ impl Client<'_> {
         Ok(())
     }
 }
+
+#[test]
+fn reject_unverified_or_billable_allowance() {
+    let mut q = json!({"planType":"plus","primary":{"usedPercent":0},"credits":{"hasCredits":false,"unlimited":false}});
+    assert!(codex_allowed(&q));
+    for value in [json!(100), json!(-1), json!("50"), Value::Null] {
+        q["secondary"] = json!({"usedPercent":value});
+        assert!(!codex_allowed(&q));
+    }
+    let b = json!({"subscription_tier":"SuperGrok Plus","config":{"isUnifiedBillingUser":true,"creditUsagePercent":0,"prepaidBalance":{"val":0}}});
+    assert!(grok_allowed(&b, &json!({})).is_ok());
+    assert!(grok_allowed(&b, &json!({"unknown":true})).is_err());
+    for (field, value) in [
+        ("onDemandCap", json!({"val":50})),
+        ("prepaidBalance", json!({"val":50})),
+        ("prepaidBalance", Value::Null),
+        ("creditUsagePercent", json!(100)),
+    ] {
+        let mut changed = b.clone();
+        changed["config"][field] = value;
+        assert!(grok_allowed(&changed, &json!({})).is_err());
+    }
+}
