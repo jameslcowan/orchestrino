@@ -12,7 +12,7 @@ use std::{
 };
 
 static STOP: AtomicBool = AtomicBool::new(false);
-const LIMIT: usize = 4 << 20;
+const LIMIT: usize = 8 << 20;
 const POLL: Duration = Duration::from_millis(20);
 
 pub fn stopped() -> bool {
@@ -179,10 +179,23 @@ pub fn run(
     cancelled: &AtomicBool,
 ) -> Result<Vec<u8>, String> {
     let mut output = Vec::new();
-    pump(cmd, input, deadline, cancelled, |chunk| {
+    run_chunks(cmd, input, deadline, cancelled, |chunk| {
         output.extend_from_slice(chunk)
     })?;
     Ok(output)
+}
+
+pub fn run_chunks(
+    cmd: &mut Command,
+    input: &[u8],
+    deadline: Instant,
+    cancelled: &AtomicBool,
+    mut consume: impl FnMut(&[u8]),
+) -> Result<(), String> {
+    pump(cmd, input, deadline, cancelled, Mode::Run, |chunk, _| {
+        consume(chunk);
+        Ok(false)
+    })
 }
 
 pub fn run_lines(
@@ -193,7 +206,7 @@ pub fn run_lines(
     mut on_line: impl FnMut(&[u8]),
 ) -> Result<(), String> {
     let mut line = Vec::new();
-    pump(cmd, input, deadline, cancelled, |chunk| {
+    run_chunks(cmd, input, deadline, cancelled, |chunk| {
         for part in chunk.split_inclusive(|&b| b == b'\n') {
             if let Some(text) = part.strip_suffix(b"\n") {
                 line.extend_from_slice(text);
@@ -205,9 +218,103 @@ pub fn run_lines(
         }
     })?;
     if !line.is_empty() {
-        on_line(&line);
+        on_line(&line)
     }
     Ok(())
+}
+
+// Login metadata can land on stderr (e.g. codex login status). Only the
+// predicate sees diagnostics, and only when checking login without a prompt.
+pub fn verify_login(
+    cmd: &mut Command,
+    deadline: Instant,
+    cancelled: &AtomicBool,
+    accept: impl FnOnce(&str) -> bool,
+) -> Result<bool, String> {
+    let mut bytes = Vec::new();
+    pump(cmd, &[], deadline, cancelled, Mode::Login, |chunk, _| {
+        if bytes.len() + chunk.len() > 65536 {
+            return Err("Login response too large.".into());
+        }
+        bytes.extend_from_slice(chunk);
+        Ok(false)
+    })?;
+    Ok(std::str::from_utf8(&bytes).is_ok_and(|s| accept(s.trim())))
+}
+
+// Send notifications and one request at a time. Never wait for a long-lived
+// stdio server to exit after it has delivered the final matched response.
+pub fn exchange(
+    cmd: &mut Command,
+    frames: &[serde_json::Value],
+    deadline: Instant,
+    cancelled: &AtomicBool,
+) -> Result<Vec<serde_json::Value>, String> {
+    const BAD: &str = "Invalid client metadata response.";
+    let count = frames.iter().filter(|v| v.get("id").is_some()).count();
+    let mut requests = frames.iter();
+    let mut next = || {
+        let mut packet = Vec::new();
+        for request in requests.by_ref() {
+            serde_json::to_writer(&mut packet, request).map_err(|_| BAD)?;
+            packet.push(b'\n');
+            if let Some(id) = request.get("id") {
+                return Ok::<_, &str>((id, packet));
+            }
+        }
+        Err(BAD)
+    };
+    let (mut id, first) = next()?;
+    let mut replies = Vec::new();
+    let mut line = Vec::new();
+    let mut done = false;
+    pump(
+        cmd,
+        &first,
+        deadline,
+        cancelled,
+        Mode::Rpc,
+        |chunk, send| {
+            for part in chunk.split_inclusive(|b| *b == b'\n') {
+                line.extend_from_slice(part);
+                if line.last() != Some(&b'\n') {
+                    continue;
+                }
+                let mut v: serde_json::Value = serde_json::from_slice(&line).map_err(|_| BAD)?;
+                line.clear();
+                if !v.is_object() || !v["error"].is_null() {
+                    return Err(BAD.into());
+                }
+                if v["id"].is_null() && v["method"].is_string() {
+                    continue;
+                }
+                if v["id"] != *id || !v["result"].is_object() {
+                    return Err(BAD.into());
+                }
+                replies.push(v["result"].take());
+                if replies.len() == count {
+                    done = true;
+                    return Ok(true);
+                }
+                let (next_id, frame) = next()?;
+                id = next_id;
+                send.send(frame).map_err(|_| BAD)?;
+            }
+            Ok(false)
+        },
+    )?;
+    if done {
+        Ok(replies)
+    } else {
+        Err(BAD.into())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Run,
+    Login,
+    Rpc,
 }
 
 fn pump(
@@ -215,7 +322,8 @@ fn pump(
     input: &[u8],
     deadline: Instant,
     cancelled: &AtomicBool,
-    mut consume: impl FnMut(&[u8]),
+    mode: Mode,
+    mut consume: impl FnMut(&[u8], &mpsc::Sender<Vec<u8>>) -> Result<bool, String>,
 ) -> Result<(), String> {
     check(deadline, cancelled)?;
     #[cfg(unix)]
@@ -228,7 +336,11 @@ fn pump(
     let child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(if mode == Mode::Login {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .spawn()
         .map_err(|_| "Cannot start adapter.")?;
     let mut tree = Tree {
@@ -242,37 +354,50 @@ fn pump(
         tree.job = Some(attach(&tree.child).ok_or("Cannot isolate adapter.")?);
     }
 
-    // Duplex pipes must drain concurrently, even if a CLI fills stdout before
-    // reading stdin. Bounded channels keep the deadline check off both pipes.
+    // Keep all potentially blocking pipe I/O off the deadline/cancellation loop.
     let mut stdin = tree.child.stdin.take().unwrap();
-    let mut stdout = tree.child.stdout.take().unwrap();
-    let bytes = input.to_owned();
+    let (send, input_rx) = mpsc::channel();
+    send.send(input.to_vec()).unwrap();
     let (tx, rx) = mpsc::sync_channel(2);
     let write_tx = tx.clone();
     thread::spawn(move || {
-        if stdin.write_all(&bytes).is_err() {
-            let _ = write_tx.send(Err("Adapter input failed."));
-        }
-    });
-    thread::spawn(move || {
-        let mut buf = [0; 16384];
-        loop {
-            match stdout.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => {
-                    if tx.send(Ok(buf[..n].to_vec())).is_err() {
-                        break;
-                    }
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(_) => {
-                    let _ = tx.send(Err("Adapter output failed."));
-                    break;
-                }
+        for bytes in input_rx {
+            if stdin.write_all(&bytes).is_err() {
+                let _ = write_tx.send(Err("Adapter input failed."));
+                break;
+            }
+            if mode != Mode::Rpc {
+                break;
             }
         }
     });
-
+    fn drain(
+        mut stream: impl Read + Send + 'static,
+        tx: mpsc::SyncSender<Result<Vec<u8>, &'static str>>,
+    ) {
+        thread::spawn(move || {
+            let mut buf = [0; 16384];
+            loop {
+                match stream.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        if tx.send(Ok(buf[..n].to_vec())).is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(_) => {
+                        let _ = tx.send(Err("Adapter output failed."));
+                        break;
+                    }
+                }
+            }
+        });
+    }
+    if let Some(stderr) = tree.child.stderr.take() {
+        drain(stderr, tx.clone())
+    }
+    drain(tree.child.stdout.take().unwrap(), tx);
     let mut total = 0;
     loop {
         check(deadline, cancelled)?;
@@ -284,7 +409,9 @@ fn pump(
                 if total > LIMIT {
                     return Err("Adapter output too large.".into());
                 }
-                consume(&chunk);
+                if consume(&chunk, &send)? {
+                    return Ok(());
+                }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => tree.poll_exit()?,
             Err(mpsc::RecvTimeoutError::Disconnected) => {
@@ -302,60 +429,105 @@ fn pump(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        env,
+        io::{stdin, stdout},
+    };
 
-    fn adapter(js: &str) -> Command {
-        let mut cmd = Command::new("node");
-        cmd.env_remove("NODE_OPTIONS").args(["-e", js]);
+    fn adapter(mode: &str) -> Command {
+        let mut cmd = Command::new(env::current_exe().unwrap());
+        cmd.args([
+            "--exact",
+            "process::tests::adapter_fixture",
+            "--quiet",
+            "--nocapture",
+        ])
+        .env("ORCH_PROCESS_FIXTURE", mode);
         cmd
     }
 
+    // Reuse the Rust test executable to exercise real pipe backpressure and
+    // process groups on every target without another runtime on the PATH.
+    #[test]
+    fn adapter_fixture() {
+        let Ok(mode) = env::var("ORCH_PROCESS_FIXTURE") else {
+            return;
+        };
+        let mut out = stdout().lock();
+        match mode.as_str() {
+            "duplex" => {
+                out.write_all(&vec![b'x'; 300000]).unwrap();
+                out.write_all(b"\r\n").unwrap();
+                std::io::copy(&mut stdin().lock(), &mut out).unwrap();
+            }
+            "large" => out.write_all(&vec![0; LIMIT + 1]).unwrap(),
+            "fail" => {
+                eprintln!("secret");
+                std::process::exit(1)
+            }
+            "hang" => thread::sleep(Duration::from_secs(9)),
+            "draft" => {
+                writeln!(out, "draft").unwrap();
+                out.flush().unwrap();
+                thread::sleep(Duration::from_secs(9))
+            }
+            "inherit" => {
+                // The parent has to exit first to exercise orphan cleanup.
+                #[allow(clippy::zombie_processes)]
+                let _inherited = adapter("hang").spawn().unwrap();
+                writeln!(out, "inherited").unwrap();
+            }
+            _ => panic!(),
+        }
+        out.flush().unwrap();
+        std::process::exit(0)
+    }
     fn deadline() -> Instant {
         Instant::now() + Duration::from_secs(5)
     }
 
     #[test]
     fn reads_while_writing_and_preserves_split_lines() {
-        let mut cmd = adapter(
-            r"
-            process.stdout.write('x'.repeat(300000) + '\r\n');
-            process.stdin.pipe(process.stdout);",
-        );
         let mut lines = Vec::new();
         let input = vec![b'y'; 300000];
         run_lines(
-            &mut cmd,
+            &mut adapter("duplex"),
             &input,
             deadline(),
             &AtomicBool::new(false),
             |line| lines.push(line.to_vec()),
         )
         .unwrap();
-        assert_eq!(lines, [vec![b'x'; 300000], input]);
+        assert!(lines.ends_with(&[vec![b'x'; 300000], input]));
     }
 
     #[test]
     fn limits_output_and_discards_diagnostics() {
         let flag = AtomicBool::new(false);
-        let mut noisy = adapter("process.stdout.write(Buffer.alloc(4194305))");
         assert_eq!(
-            run(&mut noisy, b"", deadline(), &flag).unwrap_err(),
+            run(&mut adapter("large"), b"", deadline(), &flag).unwrap_err(),
             "Adapter output too large."
         );
-        let mut failed = adapter("console.error('secret'); process.exit(1)");
         assert_eq!(
-            run(&mut failed, b"", deadline(), &flag).unwrap_err(),
+            run(&mut adapter("fail"), b"", deadline(), &flag).unwrap_err(),
             "Adapter failed."
         );
     }
 
     #[test]
     fn cancellation_keeps_drafts_even_if_stdin_is_stuck() {
-        let mut cmd = adapter("console.log('draft'); setInterval(()=>{},1000)");
         let flag = AtomicBool::new(false);
-        let result = run_lines(&mut cmd, &vec![b'a'; 300000], deadline(), &flag, |line| {
-            assert_eq!(line, b"draft");
-            flag.store(true, Ordering::Relaxed);
-        });
+        let result = run_lines(
+            &mut adapter("draft"),
+            &vec![b'a'; 300000],
+            deadline(),
+            &flag,
+            |line| {
+                if line == b"draft" {
+                    flag.store(true, Ordering::Relaxed)
+                }
+            },
+        );
         assert_eq!(result.unwrap_err(), "Cancelled.");
         assert_eq!(
             run(&mut Command::new("not-an-adapter"), b"", deadline(), &flag).unwrap_err(),
@@ -365,25 +537,47 @@ mod tests {
 
     #[test]
     fn deadline_reaps_unresponsive_child() {
-        let mut cmd = adapter("setInterval(()=>{},1000)");
         let end = Instant::now() + Duration::from_millis(100);
         assert_eq!(
-            run(&mut cmd, b"", end, &AtomicBool::new(false)).unwrap_err(),
+            run(&mut adapter("hang"), b"", end, &AtomicBool::new(false)).unwrap_err(),
             "Timed out."
         );
     }
 
     #[test]
     fn closes_inherited_pipes_after_adapter_exits() {
-        let mut cmd = adapter(
-            r"
-            require('child_process').spawn(process.execPath,['-e','setTimeout(()=>{},8500)'],
-                {stdio:'inherit'}).unref();
-            process.stdout.write('ok');",
-        );
-        assert_eq!(
-            run(&mut cmd, b"", deadline(), &AtomicBool::new(false)).unwrap(),
-            b"ok"
-        );
+        let bytes = run(
+            &mut adapter("inherit"),
+            b"",
+            deadline(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(String::from_utf8(bytes).unwrap().contains("inherited"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rpc_matches_ids_and_reaps_persistent_servers() {
+        use serde_json::json;
+        let frames = [json!({"id":1}), json!({"method":"ready"}), json!({"id":2})];
+        let script = r#"read a
+             echo '{"method":"notification"}'
+             echo '{"id":1,"result":{}}'
+             read b; read c
+             [ "$b" = '{"method":"ready"}' ] || exit 3
+             echo '{"id":2,"result":{"ready":true}}'
+             sleep 10"#;
+        let rpc = |cmd: &str| {
+            exchange(
+                Command::new("/bin/sh").args(["-c", cmd]),
+                &frames,
+                deadline(),
+                &AtomicBool::new(false),
+            )
+        };
+        assert_eq!(rpc(script).unwrap(), [json!({}), json!({"ready":true})]);
+        assert!(rpc(&script.replace("\"id\":1", "\"id\":3")).is_err());
+        assert!(rpc(&script.replace("\"result\"", "\"error\"")).is_err());
     }
 }
