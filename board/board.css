@@ -144,6 +144,7 @@ aside{border-left:1px solid var(--line);padding-left:28px}
 #summary button:hover{background:#dfe5ff}
 #summary label{display:flex;align-items:center;gap:8px;border-top:1px solid #ffffff38;margin:10px 0 -8px;min-height:42px;font-size:13px;font-weight:450;cursor:pointer}
 #summary input{width:17px;height:17px;margin:0;accent-color:#78e8b1}
+#resources{white-space:pre-line;padding:12px 0;border-bottom:1px solid var(--line)}
 #usage .hint,#usage-warning{font-size:13px;line-height:1.4}
 #usage-warning:not(:empty),#providers{margin:10px 0}
 .provider{border-bottom:1px solid var(--line)}

@@ -142,6 +142,8 @@ async function refresh() {
   if (!checkedAt) $("next-time").textContent = "Checking plans…"
   try {
     const data = await api("/overview")
+    $("resources").hidden = !data.resources
+    $("resources").textContent = data.resources || ""
     sessions = data.sessions
     activity()
     const plans = data.subscriptions

@@ -449,7 +449,7 @@ pub fn overview() -> Value {
             json!({"name":name,"tokens":tokens,"fix":fix,"windows":report.plans[name]})
         });
         json!({"subscriptions":subscriptions,"sessions":activity.join().unwrap_or_default(),
-            "tokens":report.tokens,"steps":report.steps,"checked":now()})
+            "tokens":report.tokens,"steps":report.steps,"checked":now(),"resources":crate::resources::status().ok()})
     })
 }
 
