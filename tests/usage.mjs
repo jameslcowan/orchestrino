@@ -4,9 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
-import { fileURLToPath } from "node:url"
 
-const script = fileURLToPath(new URL("../usage.mjs", import.meta.url))
+const script = new URL("../plugins/neon-requests/usage.mjs", import.meta.url).href
 const secret = "private@example.test"
 const run = (t, tools) => {
   // The temporary PATH prevents tests from reaching real accounts, even if a CLI is missing.
@@ -15,7 +14,7 @@ const run = (t, tools) => {
   for (const [name, body] of Object.entries(tools)) {
     writeFileSync(join(dir, name), "#!" + process.execPath + "\n" + body, { mode: 0o700 })
   }
-  const result = spawnSync(process.execPath, [script], {
+  const result = spawnSync(process.execPath, ["--input-type=module","-e",`import {snapshot} from ${JSON.stringify(script)}; console.log(await snapshot())`], {
     env: { PATH: dir, HOME: dir, TZ: "UTC" }, encoding: "utf8", timeout: 8500,
   })
   assert.ifError(result.error)

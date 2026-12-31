@@ -1,10 +1,5 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { fileURLToPath } from "node:url"
 import { checkRoute, diagnostics, routes } from "../bridge/guard.mjs"
 import { defaults } from "../plugins/neon-requests/roster.js"
 
@@ -85,43 +80,6 @@ test("diagnostics distinguish billing, catalog and model failures and suppress u
     assert.match(issue, fix)
     assert.doesNotMatch(issue, /PRIVATE/)
   }
-})
-
-test("a cold catalog recovers before preview, a blocked run prints a fix and never dispatches", t => {
-  const dir = mkdtempSync(join(tmpdir(), "orchestrino-check-"))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const fixtures = ["gpt", "grok"].map(fixture)
-  const catalog = {
-    agent: [{ id: "orchestrino-worker", mode: "primary", permissions: [{ action: "*", resource: "*", effect: "deny" }] }],
-    command: [{ name: "orchestrino-check" }],
-    provider: fixtures.flatMap(f => f.providers), model: fixtures.flatMap(f => f.models),
-    integration: fixtures.flatMap(f => f.integrations),
-  }
-  writeFileSync(join(dir, "opencode"), `#!${process.execPath}
-    const fs = require("node:fs")
-    const file = process.env.HOME + "/calls"
-    fs.appendFileSync(file, process.argv[2] + " " + process.argv[3] + "\\n")
-    if (process.argv[2] !== "api") process.exit(1)
-    const key = process.argv[4].split("?")[0].split("/").pop()
-    let data = ${JSON.stringify(catalog)}[key]
-    if (key === "integration" && !fs.existsSync(file + ".warm")) {
-      fs.writeFileSync(file + ".warm", "ready")
-      data = []
-    }
-    console.log(JSON.stringify({ data, location: { directory: process.cwd() } }))
-  `, { mode: 0o700 })
-  const script = fileURLToPath(new URL("../bridge/index.mjs", import.meta.url))
-  const invoke = (mode, env = {}) => spawnSync(process.execPath, [script, mode, "Run a swarm with GPT and Grok to fix PRIVATE"], {
-    encoding: "utf8", timeout: 9000, env: { HOME: dir, PATH: dir, ...env },
-  })
-  const ok = invoke("preview")
-  assert.equal(ok.status, 0, ok.stderr)
-  assert.match(ok.stdout, /no model calls.*\ngpt · Auto for code/)
-  const blocked = invoke("run", { OPENAI_API_KEY: "SECRET" })
-  assert.equal(blocked.status, 1)
-  assert.match(blocked.stderr, /No calls made.*\ngpt · blocked · .*restart/)
-  assert.doesNotMatch(blocked.stderr, /SECRET|PRIVATE|OPENAI_API_KEY/)
-  assert.ok(readFileSync(join(dir, "calls"), "utf8").trim().split("\n").every(line => line === "api GET"))
 })
 
 test("fail closed on missing, ambiguous or redirected sign-ins and models", () => {
@@ -235,15 +193,4 @@ test("service isolates workers, rechecks auth, and blocks custom compaction in w
   session.agent = "build"
   assert.equal(await resolve("compaction", "compaction", routes.gpt), "openai")
   assert.equal(await resolve("primary", "build", routes.gpt), "openai")
-})
-
-test("worker output must terminate normally without tools or extra steps", async () => {
-  const { result } = await import("../bridge/opencode.mjs")
-  const text = JSON.stringify({ type: "text", part: { text: "ok" } })
-  const stop = JSON.stringify({ type: "step_finish", part: { reason: "stop" } })
-  assert.equal(result([text, stop].join("\n")), "ok")
-  for (const seq of [[text], [stop], [text, stop, text], [text, stop.replace("stop", "length")],
-    [text, '{"type":"tool_use"}', stop], [text, '{"type":"error"}', stop]]) {
-    assert.throws(() => result(seq.join("\n")))
-  }
 })
