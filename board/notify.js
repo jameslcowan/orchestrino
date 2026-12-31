@@ -68,6 +68,10 @@ export async function startNotifications(element, api) {
     await navigator.serviceWorker.register("/sw.js")
     registration = await navigator.serviceWorker.ready
     push = await api("/push")
+    if (!push.publicKey) {
+      status.textContent = "Background alerts are unavailable on this host. You can still see pending reviews here."
+      return
+    }
     subscribed = push.subscribed && Notification.permission === "granted" &&
       !!(await registration.pushManager?.getSubscription())
     update()

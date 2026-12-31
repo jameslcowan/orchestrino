@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync, existsSync, writeFileSync, symlinkSync, renameSync, chmodSync } from "node:fs"
+import { cpSync, mkdtempSync, rmSync, existsSync, writeFileSync, symlinkSync, renameSync, chmodSync } from "node:fs"
+import { pathToFileURL } from "node:url"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { request } from "node:http"
@@ -18,11 +19,11 @@ const remote = { origin:"https://test.private.ts.net:8443", login:"owner@example
 const proxy = { host:new URL(remote.origin).host, "x-forwarded-host":new URL(remote.origin).host,
   "x-forwarded-proto":"https", "tailscale-user-login":remote.login }
 
-async function fixture(t, options = {}) {
+async function fixture(t, options = {}, start = board) {
   const db = initialize(new DatabaseSync(":memory:"))
   const launches = [], sent = []
   let reads = 0
-  const server = board({ db, remote, runDir:join(tmpdir(),randomUUID()), enabled:true, check:async () => new Map(),
+  const server = start({ db, remote, runDir:join(tmpdir(),randomUUID()), enabled:true, check:async () => new Map(),
     read:async () => ({checked:Date.now(),reads:++reads}), push:{send:async id => sent.push(id)},
     ask:async (name,prompt) => {launches.push(name); return "answer from " + name}, ...options })
   server.listen(0, "127.0.0.1")
@@ -55,6 +56,28 @@ async function fixture(t, options = {}) {
   assert.match(paired.set,/HttpOnly; SameSite=Strict/)
   return { host, client, launches, sent, db, origin }
 }
+
+test("a clean checkout needs no npm install for board access, private links and paired edits", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "orch clean board "))
+  t.after(() => rmSync(dir,{recursive:true,force:true}))
+  for (const name of ["board","core","bridge","plugins"]) {
+    cpSync(new URL("../"+name, import.meta.url),join(dir,name), {
+      recursive:true, filter:path => !path.endsWith("node_modules")
+    })
+  }
+  const minimal = await import(pathToFileURL(join(dir,"board/server.mjs")))
+  const {host,client} = await fixture(t,{push:undefined,enabled:false},minimal.board)
+  const phone=client(true)
+  const invite=(await host("/invite",{})).json
+  assert.ok(invite.url.endsWith("#pair="+invite.code))
+  assert.equal(invite.qr,undefined)
+  assert.equal((await phone("/pair",{label:"Phone",code:invite.code})).status,200)
+  assert.equal((await phone("/push")).json.publicKey,null)
+  assert.equal((await phone("/push",{})).status,400)
+  assert.equal((await phone("/cards",task)).status,200)
+  assert.equal((await host("/state")).json.cards[0].title,task.title)
+  assert.equal((await phone("/preview",{})).status,403)
+})
 
 test("a cold quota read fills only verified gaps after account discovery, without another launch", async () => {
   const calls = []

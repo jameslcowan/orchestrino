@@ -5,14 +5,20 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { execFileSync } from "node:child_process"
-import qrCode from "qrcode-generator"
 import { cards, deny, invite, mutate, openStore, redeem, result, runs, session } from "./store.mjs"
 import { runner } from "./runner.mjs"
 import { reports, reportStamp } from "./reports.mjs"
-import { notifications } from "./notifications.mjs"
 import { routes } from "../bridge/guard.mjs"
 import { preflight } from "../bridge/opencode.mjs"
 import { connectedPlans, usageData } from "../plugins/neon-requests/usage.mjs"
+
+// First launch works offline without npm. Keep broken installs visible.
+function installed(name) {
+  try { import.meta.resolve(name); return true }
+  catch (error) { if (error.code !== "ERR_MODULE_NOT_FOUND") throw error; return false }
+}
+const qrCode = installed("qrcode-generator") && (await import("qrcode-generator")).default
+const notifications = installed("web-push") && (await import("./notifications.mjs")).notifications
 
 const providers = new Map(Object.entries(routes).map(([name, r]) => [r.providerID, name]))
 const roles = { "orchestrino-worker": "Bridge", "orchestrino-reader": "Native", "neon-build": "Build", "neon-panel": "Panel", "neon-web": "Research" }
@@ -110,8 +116,8 @@ async function json(req) {
   return data
 }
 
-export function board({ db, remote, enabled, read = overview, push = notifications(db), check, ask, runDir }) {
-  const jobs = runner(db,{ enabled, check, ask, notify: id => push.send(id) })
+export function board({ db, remote, enabled, read = overview, push = notifications && notifications(db), check, ask, runDir }) {
+  const jobs = runner(db,{ enabled, check, ask, notify: id => push && push.send(id) })
   const nativeReports = reports(runDir)
   // The runner writes through this connection. Native reports arrive via atomic rename.
   // Hold an authenticated read briefly instead of repeatedly sending the entire board.
@@ -160,12 +166,13 @@ export function board({ db, remote, enabled, read = overview, push = notificatio
         }
         return snapshot
       }
-      if (path === "/push") return { publicKey:push.publicKey, subscribed:push.has(device) }
+      if (path === "/push") return { publicKey:push ? push.publicKey : null, subscribed:!!push && push.has(device) }
       if (path.startsWith("/runs/")) return result(db,path.slice(6))
       if (path.startsWith("/history?card=")) return {runs:runs(db,path.slice(14))}
     } else {
       if (path === "/invite" && host && remote) {
         const data = invite(db,remote.origin)
+        if (!qrCode) return data
         const qr = qrCode(0,"M")
         qr.addData(data.url)
         qr.make()
@@ -177,6 +184,7 @@ export function board({ db, remote, enabled, read = overview, push = notificatio
         return {ok:true}
       }
       if (path === "/push") {
+        if (!push) deny(400, "Background alerts are unavailable on this host.")
         if (body.subscription === null) push.unsubscribe(device)
         else push.subscribe(device,body.subscription)
         return {ok:true}
@@ -218,6 +226,10 @@ export function board({ db, remote, enabled, read = overview, push = notificatio
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (typeof process.getuid !== "function") {
+    console.error("Host storage requires Unix file permissions. On Windows, use the paired browser with your Linux host.")
+    process.exit(1)
+  }
   const args = process.argv.slice(2)
   if (args[0] === "remote") {
     const {origin} = tailnet()
@@ -236,8 +248,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const remote = args.includes("--tailscale") ? tailnet() : null
     const db = openStore()
     const server = board({db,remote,enabled:args.includes("--runner")})
+    server.once("error", error => {
+      if (error.code !== "EADDRINUSE") throw error
+      console.error("Port 4727 is in use. If your board is running, use the existing tab. No second host was started.")
+      process.exitCode = 1
+    })
     server.listen(4727,"127.0.0.1",() => {
       console.log("Orchestrino board · "+local+" · pair with node board/server.mjs pair")
+      if (!qrCode || !notifications) console.log("Optional QR codes and background alerts need npm ci --prefix board --ignore-scripts.")
       if (process.stdout.isTTY) console.log(invite(db,local).url)
     })
   }

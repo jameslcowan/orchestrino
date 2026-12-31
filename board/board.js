@@ -328,18 +328,18 @@ async function invite() {
   const { url, qr, code, expires } = await api("/invite", {})
   if (!detail.open) return
   const image = node("img", undefined, "qr")
-  image.src = qr
+  if (qr) image.src = qr
   image.alt = "Scan this invitation with your phone"
-  show("Pair a phone", hint("Connect your phone to Tailscale, scan the QR code and confirm on your phone."),
-    image, node("code", code), hint("Keep this single-use invitation private. It expires " + time(expires) + "."))
+  show("Pair a device", hint("Connect the other device to Tailscale. " + (qr ? "Scan the QR code or open the private invitation." : "Open the private invitation in its browser.")),
+    ...(qr ? [image] : []), node("code", code), hint("Keep this single-use invitation private. It expires " + time(expires) + "."))
   $("actions").append(action("Copy code", () => copy(code)), action("Copy invitation", () => copy(url), "primary"))
 }
 $("devices").onclick = () => {
-  show("Devices", hint("To install on a phone, open the private board URL, then choose Add to Home Screen from the browser menu."))
+  show("Devices", hint("Use this browser or pin the board. On mobile, choose Add to Home Screen. On desktop, choose Install in the browser menu if available."))
   if (state.host) {
     if (state.remoteUrl) {
-      $("content").append(node("code", state.remoteUrl), action("Pair a phone", () => perform(invite, "detail-error"), "primary"))
-    } else $("content").append(hint("For private access from your phone, run this on the host."), node("code", "node board/server.mjs remote"))
+      $("content").append(node("code", state.remoteUrl), action("Pair a device", () => perform(invite, "detail-error"), "primary"))
+    } else $("content").append(hint("For private access from another device, run this on the host."), node("code", "node board/server.mjs remote"))
     for (const device of state.devices) {
       const row = node("div", undefined, "row entry")
       row.append(node("span", device.label))
