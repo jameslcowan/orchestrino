@@ -11,8 +11,7 @@ use serde_json::{json, Value};
 use std::{
     io::{self, IsTerminal},
     net::TcpListener,
-    process::Command,
-    sync::{atomic::AtomicBool, Mutex},
+    sync::Mutex,
     thread,
     time::{Duration, Instant},
 };
@@ -55,18 +54,14 @@ impl Remote {
         })
     }
     fn discover() -> std::result::Result<Self, String> {
-        crate::process::run(
-            Command::new("tailscale").args(["status", "--json"]),
-            &[],
-            Instant::now() + Duration::from_secs(5),
-            &AtomicBool::new(false),
-        )
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .and_then(|v| Self::parse(&v))
-        .ok_or_else(|| {
-            "Start Tailscale with a personal login and MagicDNS before using --tailscale.".into()
-        })
+        crate::process::tailscale_status()
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .and_then(|v| Self::parse(&v))
+            .ok_or_else(|| {
+                "Start Tailscale with a personal login and MagicDNS before using --tailscale."
+                    .into()
+            })
     }
 }
 pub struct Host {

@@ -207,6 +207,24 @@ pub fn run(
     Ok(output)
 }
 
+// One fixed local status query at startup. Never wait for an AI client slot
+// to restore the board. The deadline, output cap and process cleanup still apply.
+pub fn tailscale_status() -> Result<Vec<u8>, String> {
+    let mut output = Vec::new();
+    pump(
+        Command::new("tailscale").args(["status", "--json"]),
+        &[],
+        Instant::now() + Duration::from_secs(5),
+        &AtomicBool::new(false),
+        Mode::Tailnet,
+        |chunk, _| {
+            output.extend_from_slice(chunk);
+            Ok(false)
+        },
+    )?;
+    Ok(output)
+}
+
 pub fn run_chunks(
     cmd: &mut Command,
     input: &[u8],
@@ -356,6 +374,7 @@ pub fn exchange(
 }
 
 enum Mode<'a> {
+    Tailnet,
     Run,
     Lines(&'a mut Option<Timeout>),
     Login,
@@ -372,7 +391,7 @@ fn pump(
 ) -> Result<(), String> {
     let Deadline { until, timeout } = deadline.into();
     let queued = Instant::now();
-    let _slot = crate::resources::acquire(|| check(until, cancelled)).map_err(|error| {
+    let report_wait = |error: String| {
         if error != TIMED_OUT {
             return error;
         }
@@ -383,7 +402,11 @@ fn pump(
             "Timed out after {:.1}s waiting for a free process slot. Use fewer workers or wait for other runs to finish.",
             queued.elapsed().as_secs_f64()
         )
-    })?;
+    };
+    let _slot = match mode {
+        Mode::Tailnet => None,
+        _ => Some(crate::resources::acquire(|| check(until, cancelled)).map_err(report_wait)?),
+    };
     // Only the overall deadline runs while waiting for a process slot.
     let started = Instant::now();
     let deadline = timeout.map_or(until, |limit| until.min(started + limit));
@@ -536,6 +559,16 @@ mod tests {
                 )
                 .unwrap_err();
                 assert!(error.contains("waiting for a free process slot"));
+                // Keep the only slot occupied while a local status check starts.
+                pump(
+                    &mut adapter("ready"),
+                    &[],
+                    Instant::now() + Duration::from_secs(2),
+                    &AtomicBool::new(false),
+                    Mode::Tailnet,
+                    |_, _| Ok(false),
+                )
+                .unwrap();
                 let timeout = Duration::from_millis(300);
                 let release = thread::spawn(move || {
                     thread::sleep(timeout * 2);
