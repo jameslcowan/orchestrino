@@ -7,13 +7,14 @@ import { execFileSync } from "node:child_process"
 import qrCode from "qrcode-generator"
 import { cards, deny, invite, mutate, openStore, redeem, result, runs, session } from "./store.mjs"
 import { runner } from "./runner.mjs"
+import { reports } from "./reports.mjs"
 import { notifications } from "./notifications.mjs"
 import { routes } from "../bridge/guard.mjs"
 import { preflight } from "../bridge/opencode.mjs"
 import { usageData } from "../plugins/neon-requests/usage.mjs"
 
 const providers = new Map(Object.entries(routes).map(([name, r]) => [r.providerID, name]))
-const roles = { "orchestrino-worker": "Bridge", "neon-build": "Build", "neon-panel": "Panel", "neon-web": "Research" }
+const roles = { "orchestrino-worker": "Bridge", "orchestrino-reader": "Native", "neon-build": "Build", "neon-panel": "Panel", "neon-web": "Research" }
 
 // A session is not a task. Never select prompts, titles, directories, account IDs or outputs.
 export async function recent(file = join(process.env.XDG_DATA_HOME || join(homedir(), ".local/share"), "opencode/opencode.db")) {
@@ -27,7 +28,7 @@ export async function recent(file = join(process.env.XDG_DATA_HOME || join(homed
     const rows = db.prepare(`SELECT agent, json_extract(model,'$.providerID') AS provider,
       time_busy AS start, time_idle AS end, idle_outcome AS outcome,
       tokens_input + tokens_output + tokens_reasoning + tokens_cache_read + tokens_cache_write AS tokens
-      FROM session_v2 WHERE agent IN (?, ?, ?, ?) AND time_busy > 0
+      FROM session_v2 WHERE agent IN (?, ?, ?, ?, ?) AND time_busy > 0
       ORDER BY time_busy DESC LIMIT 50`).all(...Object.keys(roles))
     return rows.map(r => ({
       role: roles[r.agent], name: providers.get(r.provider) || "other",
@@ -100,8 +101,9 @@ async function json(req) {
   return data
 }
 
-export function board({ db, remote, enabled, read = overview, push = notifications(db), check, ask }) {
+export function board({ db, remote, enabled, read = overview, push = notifications(db), check, ask, runDir }) {
   const jobs = runner(db,{ enabled, check, ask, notify: id => push.send(id) })
+  const nativeReports = reports(runDir)
   let pending, snapshot
   async function api(req,res,peer) {
     const {origin,host,key,secret} = peer
@@ -116,10 +118,17 @@ export function board({ db, remote, enabled, read = overview, push = notificatio
     const device = session(db,origin,secret)
     if (!post) {
       if (path === "/state") {
+        const native = await nativeReports().catch(() => null)
+        session(db,origin,secret)
         jobs.expire()
         const devices = host ? db.prepare("SELECT id,label,created FROM devices WHERE expires>? ORDER BY created")
           .all(Date.now()).map(d => ({...d,current:d.id===device})) : []
-        return { host, devices, remoteUrl:host && remote ? remote.origin : null, runner:jobs.enabled, cards:cards(db) }
+        return { host, devices, remoteUrl:host && remote ? remote.origin : null, runner:jobs.enabled, cards:cards(db), native }
+      }
+      if (path.startsWith("/native/")) {
+        const report = await nativeReports(path.slice(8))
+        session(db,origin,secret)
+        return report || deny(404,"Saved report unavailable.")
       }
       if (path === "/overview") {
         if (!snapshot || Date.now() - snapshot.checked > 15000) {

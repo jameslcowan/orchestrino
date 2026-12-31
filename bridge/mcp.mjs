@@ -2,32 +2,34 @@ import { createInterface } from "node:readline"
 
 const legacy = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 const modern = "2026-07-28"
-const serverInfo = { name: "orchestrino", version: "0.3.0" }
+const serverInfo = { name: "orchestrino", version: "0.4.0" }
 const capabilities = { tools: {} }
 const instructions = "When the user asks for a swarm or arena, including by voice, call orchestrino_run once. Preserve exclusions, presets and the requested lead. All five includes a separate worker for the lead. For explicit team settings use orchestrino_team. Never forward chat history, shared messages or secrets. Never retry automatically."
 const tools = [
   {
     name: "orchestrino_run",
-    description: "Run one dictated or typed swarm or arena. 'Run a native swarm to …' or 'Run a swarm with Claude Code and OpenCode to …' delegates directly to both CLIs. The host leads, edits and tests. Ordinary teams support Neon, GPT, Claude, Grok and Copilot. Arenas are read-only.",
+    description: "Run one spoken or typed swarm or arena. Native swarms and 'Utilize the swarms to …' use Claude Code and OpenCode by default. Name individual native harnesses or say all available harnesses. The host integrates and tests. Never retry missing coverage automatically.",
     inputSchema: {
       type: "object", additionalProperties: false, required: ["request"],
       properties: {
         request: { type: "string", minLength: 1, description: "The user's current request verbatim, including routing instructions." },
         context: { type: "string", description: "Only necessary, sanitized project details in plain text." },
         files: { type: "array", maxItems: 12,
-          description: "Native swarm only. Selected sanitized source excerpts for both CLIs to inspect. 128 KiB total. Never include secrets.",
+          description: "Native swarm only. Selected sanitized source excerpts for the requested CLIs. 128 KiB total. Never include secrets.",
           items: { type: "object", additionalProperties: false, required: ["path", "text"], properties: {
             path: { type: "string", description: "Relative display name, e.g. src/main.rs" },
             text: { type: "string", description: "Contents or excerpt, supplied inline" },
           } } },
+        label: { type: "string", maxLength: 90, description: "Optional non-sensitive native run name visible on the paired board." },
+        timeoutSeconds: { type: "number", minimum: 10, maximum: 1800, description: "Native worker deadline in seconds. Leave time for the host's tool timeout." },
         dryRun: { type: "boolean", description: "Preview routing without calling models." },
       },
     },
   },
   {
     name: "orchestrino_status",
-    description: "Check the five subscription routes and show a fix for each blocked route without calling models.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    description: "Check five subscription routes or set native=true to discover eligible local harnesses, without model calls.",
+    inputSchema: { type: "object", properties: { native: { type: "boolean" } }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {

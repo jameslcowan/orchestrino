@@ -158,8 +158,13 @@ function show(title, ...content) {
   if (!detail.open) detail.showModal()
   detail.scrollTop = 0
 }
-$("dismiss").onclick = () => detail.close()
+function closeDetail() {
+  if (viewing?.native) history.replaceState(null, "", "#runs")
+  detail.close()
+}
+$("dismiss").onclick = detail.oncancel = closeDetail
 detail.onclose = () => {
+  if (detail.open) return
   viewing = null
   $("content").replaceChildren()
   $("actions").replaceChildren()
@@ -446,6 +451,56 @@ function historyFor(card) {
   }, "detail-error")
 }
 
+let moreReports = false
+function nativeReports() {
+  const runs = state.native
+  $("report-help").textContent = !runs ? "Saved reports unavailable." : !runs.length ?
+    "Say “Run a native swarm” in Codex to save worker reports here." :
+    "Open a run to read or copy each worker’s report, including partial results."
+  $("all-reports").hidden = !(runs?.length > 3)
+  $("all-reports").textContent = moreReports ? "Show fewer" : "Show all " + runs?.length
+  $("reports").replaceChildren(...(runs || []).slice(0, moreReports ? 50 : 3).map(run => {
+    const row = action(undefined, () => openNative(run.id), "entry row")
+    const label = node("span", run.title || "Native swarm")
+    label.append(node("small", time(run.createdAt) + " · " + run.workers.map(w => w.name).join(", ")))
+    row.append(label, node("span", run.status, "step " + run.status))
+    return row
+  }))
+}
+$("all-reports").onclick = () => { moreReports = !moreReports; nativeReports() }
+async function openNative(id) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return
+  if (viewing?.native !== id) {
+    history.replaceState(null, "", "#native=" + id)
+    show("Native swarm", hint("Loading…"))
+  }
+  const token = viewing = { native: id }
+  let run
+  try { run = await api("/native/" + id) }
+  catch (e) {
+    if (viewing === token) $("detail-error").textContent = e.message
+    return
+  }
+  if (viewing !== token || !detail.open) return
+  const top = detail.scrollTop
+  const previous = $("content").querySelectorAll("details")
+  show("Native swarm", brief(run), hint(time(run.createdAt) + " · " + run.status))
+  viewing = { native: id, updatedAt: run.updatedAt, status: run.status }
+  if (run.status === "interrupted") $("content").append(hint("This run stopped updating. The saved reports are still available."))
+  run.workers.forEach((w, index) => {
+    const panel = node("details", undefined, "report")
+    const title = node("summary", w.name)
+    title.append(node("span", w.partial ? w.status + " · partial" : w.status, "step " + (w.partial ? "partial" : w.status)))
+    panel.append(title)
+    if (w.error) panel.append(node("p", w.error, "issue"))
+    if (w.text) panel.append(action("Copy report", () => copy(w.text)), node("pre", w.text))
+    if (!w.text && !w.error) panel.append(hint(w.status === "running" ? "Waiting for output…" : "No report saved."))
+    panel.open = previous[index]?.open ?? !!w.error
+    $("content").append(panel)
+  })
+  detail.scrollTop = top
+}
+
 function request(card) {
   const start = card.lead ? "Have " + (names[card.lead] || "Auto") + " lead" : "Run"
   const team = !card.workers ? "" : card.workers.length === aliases.length ? " with all five" :
@@ -513,6 +568,8 @@ function render() {
 }
 
 function followLink() {
+  const report = new URLSearchParams(location.hash.slice(1)).get("native")
+  if (report && state) return openNative(report)
   const id = new URLSearchParams(location.hash.slice(1)).get("run")
   if (!id || !state) return
   history.replaceState(null, "", "/")
@@ -547,6 +604,13 @@ async function sync() {
       if (previous) for (const {run} of state.cards) {
         if (run?.state === "review" && !previous.cards.some(c => c.run?.id === run.id && c.run.state === "review")) reviewReady(run.id)
       }
+    }
+    if (!previous || JSON.stringify(state.native) !== JSON.stringify(previous.native)) {
+      nativeReports()
+      if (!previous && location.hash === "#runs") $("runs").scrollIntoView()
+      const latest = state.native?.find(r => r.id === viewing?.native)
+      if (latest && viewing.updatedAt && (latest.updatedAt !== viewing.updatedAt || latest.status !== viewing.status))
+        await openNative(latest.id)
     }
     if (reconcile) {
       const complete = reconcile

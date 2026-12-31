@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync, existsSync } from "node:fs"
+import { mkdtempSync, rmSync, existsSync, writeFileSync, symlinkSync, renameSync, chmodSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { request } from "node:http"
@@ -21,7 +21,7 @@ async function fixture(t, options = {}) {
   const db = initialize(new DatabaseSync(":memory:"))
   const launches = [], sent = []
   let reads = 0
-  const server = board({ db, remote, enabled:true, check:async () => new Map(),
+  const server = board({ db, remote, runDir:join(tmpdir(),randomUUID()), enabled:true, check:async () => new Map(),
     read:async () => ({checked:Date.now(),reads:++reads}), push:{send:async id => sent.push(id)},
     ask:async (name,prompt) => {launches.push(name); return "answer from " + name}, ...options })
   server.listen(0, "127.0.0.1")
@@ -60,7 +60,7 @@ test("the board authenticates reads, validates the exact origin and refuses untr
   const guest = client()
   for (const path of ["/","/manifest.webmanifest","/sw.js","/icon-192.png","/board.js"])
     assert.equal((await guest(path)).status,200)
-  for (const path of ["/state","/overview","/push","/runs/"+randomUUID()])
+  for (const path of ["/state","/overview","/push","/runs/"+randomUUID(),"/native/"+randomUUID()])
     assert.equal((await guest(path)).status,401)
   for (const path of ["/../bridge/guard.mjs","/board.sqlite","/.git/config","/run"])
     assert.equal((await host(path)).status,404)
@@ -72,6 +72,63 @@ test("the board authenticates reads, validates the exact origin and refuses untr
   assert.equal((await client(true)("/state",null,{"tailscale-user-login":"other@example.test"})).status,403)
   assert.equal((await host("/overview")).json.reads,1)
   assert.equal((await host("/overview")).json.reads,1)
+})
+
+test("native worker reports survive reloads and timeouts, with output only on authenticated detail reads", async t => {
+  const runDir = mkdtempSync(join(tmpdir(), "orchestrino-runs-"))
+  t.after(() => rmSync(runDir,{recursive:true,force:true}))
+  const { host, client } = await fixture(t,{runDir, enabled:false})
+  const phone = client(true)
+  await phone("/pair",{label:"Phone",code:(await host("/invite",{})).json.code})
+  const id = randomUUID(), path = "/native/" + id
+  const run = {id,createdAt:1,updatedAt:2,status:"running",title:"Check this diff",deadlineAt:Date.now()+20000,
+    context:"PRIVATE",workers:[
+      {name:"Worker",status:"completed",text:"complete text",input:"PRIVATE"},
+      {name:"Second",status:"running",text:"draft text",partial:true},
+    ]}
+  const file = join(runDir,id+".json")
+  const save = () => {
+    writeFileSync(file+".tmp",JSON.stringify(run),{mode:0o600})
+    renameSync(file+".tmp",file)
+  }
+  save()
+  const listing = await phone("/state")
+  assert.equal(listing.json.native[0].status,"running")
+  assert.doesNotMatch(listing.text,/PRIVATE|complete text|draft text/)
+  assert.equal((await client(true)(path)).status,401)
+  assert.equal((await phone(path,null,{"sec-fetch-site":"cross-site"})).status,403)
+  const detail = await phone(path)
+  assert.doesNotMatch(detail.text,/PRIVATE/)
+  assert.equal(detail.json.workers[0].text,"complete text")
+  run.deadlineAt = 100
+  save()
+  const recovered = await fixture(t,{runDir})
+  const report = (await recovered.host(path)).json
+  assert.equal(report.status,"interrupted")
+  assert.equal(report.workers[0].status,"completed")
+  assert.equal(report.workers[1].status,"interrupted")
+  assert.equal(report.workers[1].text,"draft text")
+  assert.equal(report.workers[1].partial,true)
+  assert.equal((await host("/state")).json.native[0].status,"interrupted")
+  assert.equal((await phone(path,{})).status,404)
+})
+
+test("native archive ignores unsafe files and malformed snapshots", async t => {
+  const runDir = mkdtempSync(join(tmpdir(), "orchestrino-runs-"))
+  t.after(() => rmSync(runDir,{recursive:true,force:true}))
+  const {host} = await fixture(t,{runDir})
+  const [bad,link,wide,large] = Array.from({length:4},()=>randomUUID())
+  const file = id => join(runDir,id+".json")
+  const payload = id => JSON.stringify({id,status:"completed",createdAt:1,updatedAt:1,workers:[{text:"PRIVATE"}]})
+  writeFileSync(file(bad),"{invalid",{mode:0o600})
+  writeFileSync(file(wide),payload(wide))
+  chmodSync(file(wide),0o644)
+  writeFileSync(file(large),payload(large)+" ".repeat(2**21),{mode:0o600})
+  writeFileSync(join(runDir,"link-target"),payload(link),{mode:0o600})
+  symlinkSync(join(runDir,"link-target"),file(link))
+  assert.deepEqual((await host("/state")).json.native,[])
+  for (const name of [bad,link,wide,large,"../"+link])
+    assert.equal((await host("/native/"+name)).status,404)
 })
 
 test("invitations are host-only, scoped to the intended origin, expiring, single-use and revocable", async t => {

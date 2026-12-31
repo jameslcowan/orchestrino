@@ -30,13 +30,18 @@
 <main class="wrap" hidden>
  <div>
   <div class="row heading"><h1>Work board</h1><button id="add" class="primary"><span>+</span> New task</button></div>
-  <nav><a href="#usage">Usage &amp; resets</a><a href="#activity">Recent sessions</a></nav>
+  <nav><a href="#usage">Usage &amp; resets</a><a href="#runs">Reports</a><a href="#activity">Sessions</a></nav>
   <p id="warning" role="alert"></p>
   <p id="offline" role="status" hidden>Connection lost. Showing the last saved board. Keep the host online and reconnect.</p>
   <button id="import" hidden>Import cards from this browser</button>
   <button id="reviews" hidden></button>
   <div id="lanes"></div>
   <p class="hint" id="help"></p>
+  <section id="runs">
+    <div class="row"><h2>Native swarms</h2><button class="action" id="all-reports" hidden></button></div>
+    <p class="hint" id="report-help"></p>
+    <div id="reports"></div>
+  </section>
   <section id="activity">
     <div class="row"><h2>Recent sessions</h2><button id="more" hidden>Show more</button></div>
     <p class="hint">One row per OpenCode session. A single task can use several sessions.</p>

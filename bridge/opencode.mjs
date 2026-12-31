@@ -5,24 +5,26 @@ import { setTimeout as wait } from "node:timers/promises"
 import { join } from "node:path"
 import { diagnostics, routes } from "./guard.mjs"
 import { claudeLogin } from "./login.mjs"
+import { deadline } from "./results.mjs"
 
 const agent = "orchestrino-worker"
 // Do not inherit per-repository prompts, plugins, credentials or permissions.
 const directory = join(homedir(), ".local", "share", "orchestrino", "briefs")
 
-export function cli(args, signal, prompt = "", cwd = directory) {
+export function cli(args, signal, prompt = "", cwd = directory, observe) {
   return new Promise((resolve, reject) => {
     // The OpenCode service can receive the client's environment. Staged readers
     // need CLI discovery and service paths only, never arbitrary host secrets.
     const env = cwd === directory ? process.env : Object.fromEntries(
       Object.entries(process.env).filter(([k]) => /^(HOME|PATH|LANG|XDG_(CONFIG|CACHE|DATA|STATE|RUNTIME)_(HOME|DIR))$/.test(k)))
     const child = execFile("opencode", args, {
-      cwd, env, signal, timeout: prompt ? 150000 : 12000, maxBuffer: 8 << 20,
+      cwd, env, signal, timeout: !prompt ? 12000 : cwd === directory ? deadline() : 0, maxBuffer: 8 << 20,
     }, (error, output) => {
       if (error?.code === "ENOENT") reject(Error("OpenCode unavailable. Check that opencode is on the client's PATH."))
       else if (error) reject(Error("OpenCode request failed or timed out. Run opencode reload and check the local service."))
       else resolve(output)
     })
+    observe?.(child.stdout)
     child.stdin.on("error", () => {})
     child.stdin.end(prompt)
   })

@@ -1,20 +1,37 @@
-# Claude Code & Codex
+# Orchestrino bridge
 
-Use an existing OpenCode 2.6.7 installation on Linux with Node 22+, Bash and GNU coreutils. Connect subscription accounts through OpenCode's `/connect`. For Claude, sign in to Claude Code and select **Claude Agent** in OpenCode.
+Use Linux with Node 22+, Bash and GNU coreutils. OpenCode 2.6.7 is required for model teams and the OpenCode worker. Connect those subscriptions through `/connect`. For Claude, sign in to Claude Code and select **Claude Agent** in OpenCode.
 
-Run `bash bridge/install.sh` from the checkout and restart the client. It registers a local MCP server and a skill for installed clients, plus a guarded OpenCode worker. It requires no npm packages or running terminal window. The separate OpenCode lead plugin is optional.
+Run `bash bridge/install.sh` from the checkout. It registers the server and skill for installed Codex and Claude Code clients. Restart those clients or register the printed stdio command in another MCP host. Reinstall after adding OpenCode for its guarded worker. No npm packages required.
 
 ## Native swarm
 
-Sign into Claude Code with your Claude plan and connect Google AI Ultra in OpenCode. Tested with Claude Code 2.1.354 and OpenCode 2.6.7 on Linux. Open a new Codex session and dictate either example.
+Your current MCP client leads. Claude Code (Opus) and OpenCode (Neon) are the default pair. Say “Utilize the swarms to review this” or choose the CLIs yourself.
 
-> Preview a native swarm to check the parser.
+> Preview a native swarm with all available harnesses to check the parser.
 
-> Run a swarm with Claude Code and OpenCode to fix the parser. Claude Code, propose the patch. OpenCode, find a regression test.
+> Run a native swarm with Codex, Antigravity and Grok Build to review this diff.
 
-“Run a native swarm to …” is the short form. Your host leads. The bridge checks both subscriptions first, then starts `claude -p` (Opus) and `opencode run` (Neon) in parallel. You get two named reports. Only the host edits and tests. This pair is fixed and independent of saved teams. Use ordinary swarms for other combinations.
+> Use every harness except Copilot to check this change.
 
-The host can pass up to 12 sanitized text excerpts (128 KiB total) in `files` as `{path, text}` entries. Workers can search and read a temporary copy. No shell, writes or nested agents. The bridge deletes the copy after each run. OpenCode retains an archived session. [Google's Ultra pilot](https://opencode.ai/docs/providers/#google) permits logging and human review. Keep sensitive code out of the brief and excerpts.
+Run `node bridge/index.mjs harnesses` to check sign-ins. Named teams require every member. “All available” lists skipped clients and runs the rest. These choices are separate from saved model teams. Two CLIs can share one provider quota.
+
+| CLI | Required connection |
+| --- | --- |
+| Claude Code | Claude subscription |
+| OpenCode | Google AI Ultra with Orchestrino reader |
+| Codex | ChatGPT allowance without extra credits |
+| Copilot | GitHub CLI OAuth, premium quota and overages off |
+| Antigravity (`agy`) | Google OAuth with Gemini quota |
+| Grok Build (`grok`) | Native plan login with pay-as-you-go off |
+
+Only the host applies and tests changes. Send up to 12 sanitized inline `{path, text}` excerpts (128 KiB total). Built-ins use read-only temporary copies or inline data. The bridge removes staged files. OpenCode archives sessions. [Google's Ultra pilot](https://opencode.ai/docs/providers/#google) permits logging and human review.
+
+Native workers have 300 seconds by default. Set MCP `timeoutSeconds` or `ORCHESTRINO_TIMEOUT_SECONDS` (10–1800) below your host's tool timeout. Successful replies survive sibling failures. The paired board shows the latest 50 runs. Private reports in `~/.local/share/orchestrino/runs/` persist until deleted, including incomplete drafts when available. Replies can quote inputs. Keep secrets out.
+
+### Add a CLI
+
+Install a trusted user-owned executable under `~/.config/orchestrino/harnesses/<name>` (lowercase slug, directory and file mode 700). `check` must print `{"subscription":true,"readOnly":true,"apiFallback":false}` after verification. `run` receives the brief on stdin, staged files under `inputs/` and returns text on stdout. The adapter enforces these guarantees itself. Installing one opts it into “all available”. Never install untrusted code.
 
 ## Say it or type it
 
@@ -33,7 +50,7 @@ Use [team settings](../ROUTING.md#teams) for permanent choices. Say “Show my t
 
 Each selected provider gets the task and any relevant excerpts the host includes. The lead also receives the proposals. OpenCode retains archived sessions locally. Keep secrets out of requests. Ordinary bridge workers have no tools. Arenas are read-only. In swarms only the host can edit and test.
 
-The bridge checks sign-in types, model IDs and provider settings before dispatch and again in OpenCode. A failed check or failed worker stops the run. Already dispatched requests can still use quota. The bridge cannot control host billing, plan limits or provider overages. Disable extra usage separately if you need a hard spend cap.
+The bridge checks sign-in types, model IDs and provider settings before dispatch and again in OpenCode. For ordinary model teams, a failed check or worker stops the run. Already dispatched requests can still use quota. The bridge cannot control host billing, plan limits or provider overages. Disable extra usage separately if you need a hard spend cap.
 
 ## Maintenance
 

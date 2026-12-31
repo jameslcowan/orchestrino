@@ -51,7 +51,7 @@ for dir in .agents .claude; do cmp bridge/SKILL.md "$home/$dir/skills/orchestrin
 cmp bridge/server.js "$oc/plugins/orchestrino/server.js"
 cmp bridge/orchestrino-worker.md "$oc/agents/orchestrino-worker.md"
 cmp bridge/orchestrino-reader.md "$oc/agents/orchestrino-reader.md"
-for f in native claude native-opencode; do cmp "bridge/$f.mjs" "$app/bridge/$f.mjs"; done
+for f in native claude native-opencode extra peers harnesses results; do cmp "bridge/$f.mjs" "$app/bridge/$f.mjs"; done
 bridge_install
 sha256sum --check --status "$app/.files"
 
@@ -63,4 +63,9 @@ cp core/intent.mjs "$app/core/intent.mjs"
 bridge_install --remove
 [[ $(<"$home/events") == $'reload\nstatus\nreload\nstatus\nreload' ]]
 [[ -z $(find "$home" -type f ! -name events -print -quit) ]]
+rm "$bin/opencode" "$bin/claude" "$bin/codex"
+bridge_install
+[[ -f $app/bridge/index.mjs && ! -e $oc/agents/orchestrino-reader.md ]]
+bridge_install --remove
+[[ ! -f $app/bridge/index.mjs ]]
 echo 'Bridge installer checks passed.'
