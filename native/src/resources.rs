@@ -151,24 +151,98 @@ pub fn status() -> Outcome<String> {
     Ok(status)
 }
 
-// Optional OS enforcement for descendants the scheduler cannot see. Enter the
-// scope once, before starting the host. No privileged daemon or persisted unit.
+#[cfg(target_os = "linux")]
+fn guardable(args: &[String]) -> bool {
+    matches!(
+        args.first().map(String::as_str),
+        Some(
+            "run"
+                | "swarm"
+                | "arena"
+                | "preview"
+                | "mcp"
+                | "board"
+                | "harnesses"
+                | "resources"
+                | "status"
+                | "usage"
+                | "doctor"
+                | "setup"
+                | "lead"
+                | "connect"
+        )
+    )
+}
+
+// Read only at startup, before any threads. GUI MCP clients don't necessarily
+// inherit a login shell's environment. Never evaluate config as shell code.
+#[cfg(target_os = "linux")]
+pub fn configure(args: &[String]) -> Outcome<()> {
+    use std::{fs, io::ErrorKind};
+    if !guardable(args) && args.first().is_none_or(|s| s != "guard") {
+        return Ok(());
+    }
+    let base = env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::home_dir().map(|h| h.join(".config")))
+        .ok_or("Missing home directory.")?;
+    let bad = "Check orchestrino/resources.json. Invalid or unreadable resource settings.";
+    let data = match fs::read(base.join("orchestrino/resources.json")) {
+        Ok(v) => v,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(bad.into()),
+    };
+    let settings: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_slice(&data).map_err(|_| bad)?;
+    let mut auto = false;
+    for (k, v) in settings {
+        let (key, min, max) = match k.as_str() {
+            "maxProcesses" => (SLOTS, 1, 32),
+            "reserveMiB" => (RESERVE, 0, 1_048_576),
+            "maxTasks" => ("ORCHESTRINO_MAX_TASKS", 16, 4096),
+            "ramPercent" => ("ORCHESTRINO_RAM_PERCENT", 5, 80),
+            "guard" => {
+                auto = v.as_bool().ok_or(bad)?;
+                continue;
+            }
+            _ => return Err(bad.into()),
+        };
+        let value = v.as_u64().filter(|n| (min..=max).contains(n)).ok_or(bad)?;
+        if env::var_os(key).is_none() {
+            env::set_var(key, value.to_string());
+        }
+    }
+    if auto && guardable(args) {
+        let group = fs::read_to_string("/proc/self/cgroup")
+            .map_err(|_| "Cannot confirm resource scope.")?;
+        if !group.split('/').any(|part| part == "orchestrino.slice") {
+            // Never re-exec in a loop if the user manager could not place us.
+            if env::var_os("ORCHESTRINO_ENTERING_SCOPE").is_some() {
+                return Err("Cannot confirm Orchestrino resource scope.".into());
+            }
+            return guard(args).map(|_| ());
+        }
+        env::remove_var("ORCHESTRINO_ENTERING_SCOPE");
+    }
+    Ok(())
+}
+
+// Optional OS enforcement for descendants the scheduler cannot see.
 #[cfg(target_os = "linux")]
 pub fn guard(args: &[String]) -> Outcome<String> {
     use std::{os::unix::process::CommandExt, process::Command};
-    match args.first().map(String::as_str) {
-        Some(
-            "run" | "swarm" | "arena" | "preview" | "mcp" | "board" | "harnesses" | "resources"
-            | "status" | "usage" | "doctor" | "setup",
-        ) => {}
-        _ => return Err("Choose one Orchestrino operation, e.g. orchestrino guard board.".into()),
+    if !guardable(args) {
+        return Err("Choose one Orchestrino operation, e.g. orchestrino guard board.".into());
     }
     let tasks = setting("ORCHESTRINO_MAX_TASKS", 512, 16, 4096)?;
     let ram = setting("ORCHESTRINO_RAM_PERCENT", 25, 5, 80)?;
     let err = Command::new(crate::program("systemd-run")?)
+        .env("ORCHESTRINO_ENTERING_SCOPE", "1")
         .args([
             "--user",
             "--scope",
+            "--slice=orchestrino.slice",
             "--quiet",
             "--collect",
             "--expand-environment=no",

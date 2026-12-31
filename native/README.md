@@ -41,6 +41,14 @@ On Linux the launch check reserves 10% of total memory or the smaller cgroup bud
 
 For hard limits on Linux with a systemd user manager, use `orchestrino guard run "…"`, `orchestrino guard board` or `orchestrino guard mcp`. Each guarded invocation and its descendants share a budget of 512 processes and threads (`ORCHESTRINO_MAX_TASKS`, 16–4096), 25% of physical memory (`ORCHESTRINO_RAM_PERCENT`, 5–80) and 256 MiB swap. Memory throttling starts at four fifths of the configured percentage. Separate invocations have separate budgets.
 
+To keep the same limits across new terminal and MCP sessions on Linux, save a profile in `~/.config/orchestrino/resources.json` (or under `$XDG_CONFIG_HOME`) and restart your clients. Example for a workstation with ample memory and a systemd user manager:
+
+```json
+{"maxProcesses":3,"reserveMiB":8192,"guard":true,"maxTasks":512,"ramPercent":25}
+```
+
+Environment variables override individual numbers. Guarded commands run in `orchestrino.slice`. A systemd service already in that slice uses its existing limits. To share a total hard cap across the board and clients, set the same limits on the slice itself. Use a smaller reserve on smaller machines.
+
 ## Build and test
 
 ```sh

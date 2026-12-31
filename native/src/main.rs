@@ -60,6 +60,11 @@ fn cli(args: &[String]) -> Outcome<String> {
 }
 fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
+    #[cfg(target_os = "linux")]
+    if let Err(error) = resources::configure(&args) {
+        eprintln!("{error}");
+        return ExitCode::FAILURE;
+    }
     if !matches!(
         args.first().map(String::as_str),
         Some("setup" | "connect" | "mcp")
