@@ -118,11 +118,10 @@ impl Cli<'_> {
     }
 
     fn api(&self, verb: &str, path: &str) -> Outcome<Vec<u8>> {
-        let until = self.until.min(Instant::now() + Duration::from_secs(12));
         process::run(
             self.command()?.args(["api", verb, path]),
             b"",
-            until,
+            process::limited(self.until, Duration::from_secs(12)),
             self.cancel,
         )
         .map_err(|_| ERROR.into())
@@ -230,13 +229,7 @@ impl Cli<'_> {
             data = catalog()?;
         }
         let claude_ok = !names.iter().any(|n| n == "claude")
-            || crate::clients::check(
-                "claude-code",
-                self.dir,
-                self.until.min(Instant::now() + Duration::from_secs(7)),
-                self.cancel,
-            )
-            .is_ok();
+            || crate::clients::check("claude-code", self.dir, self.until, self.cancel).is_ok();
         let mut blocked = BTreeMap::new();
         for n in names {
             if let Err(e) = data.validate(n, &keys, claude_ok) {

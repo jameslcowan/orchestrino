@@ -86,7 +86,7 @@ impl Client<'_> {
                 let data = process::run(
                     &mut cmd,
                     &[],
-                    self.until.min(Instant::now() + Duration::from_millis(6500)),
+                    process::limited(self.until, Duration::from_millis(6500)),
                     self.cancel,
                 )?;
                 let s: Value = serde_json::from_slice(&data).map_err(|_| CLAUDE)?;

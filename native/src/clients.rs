@@ -215,8 +215,8 @@ impl<'a> Client<'a> {
         Ok(cmd)
     }
 
-    fn check_deadline(&self) -> Instant {
-        self.until.min(Instant::now() + Duration::from_secs(15))
+    fn check_deadline(&self) -> process::Deadline {
+        process::limited(self.until, Duration::from_secs(15))
     }
 }
 

@@ -172,10 +172,31 @@ fn check(deadline: Instant, cancelled: &AtomicBool) -> Result<(), String> {
     }
 }
 
+pub struct Deadline {
+    until: Instant,
+    timeout: Option<Duration>,
+}
+
+impl From<Instant> for Deadline {
+    fn from(until: Instant) -> Self {
+        Self {
+            until,
+            timeout: None,
+        }
+    }
+}
+
+pub fn limited(until: Instant, timeout: Duration) -> Deadline {
+    Deadline {
+        until,
+        timeout: Some(timeout),
+    }
+}
+
 pub fn run(
     cmd: &mut Command,
     input: &[u8],
-    deadline: Instant,
+    deadline: impl Into<Deadline>,
     cancelled: &AtomicBool,
 ) -> Result<Vec<u8>, String> {
     let mut output = Vec::new();
@@ -188,7 +209,7 @@ pub fn run(
 pub fn run_chunks(
     cmd: &mut Command,
     input: &[u8],
-    deadline: Instant,
+    deadline: impl Into<Deadline>,
     cancelled: &AtomicBool,
     mut consume: impl FnMut(&[u8]),
 ) -> Result<(), String> {
@@ -242,7 +263,7 @@ pub fn try_lines(
 // predicate sees diagnostics, and only when checking login without a prompt.
 pub fn verify_login(
     cmd: &mut Command,
-    deadline: Instant,
+    deadline: impl Into<Deadline>,
     cancelled: &AtomicBool,
     accept: impl FnOnce(&str) -> bool,
 ) -> Result<bool, String> {
@@ -262,7 +283,7 @@ pub fn verify_login(
 pub fn exchange(
     cmd: &mut Command,
     frames: &[serde_json::Value],
-    deadline: Instant,
+    deadline: impl Into<Deadline>,
     cancelled: &AtomicBool,
 ) -> Result<Vec<serde_json::Value>, String> {
     const BAD: &str = "Invalid client metadata response.";
@@ -335,12 +356,16 @@ enum Mode {
 fn pump(
     cmd: &mut Command,
     input: &[u8],
-    deadline: Instant,
+    deadline: impl Into<Deadline>,
     cancelled: &AtomicBool,
     mode: Mode,
     mut consume: impl FnMut(&[u8], &mpsc::Sender<Vec<u8>>) -> Result<bool, String>,
 ) -> Result<(), String> {
-    let _slot = crate::resources::acquire(|| check(deadline, cancelled))?;
+    let Deadline { until, timeout } = deadline.into();
+    let _slot = crate::resources::acquire(|| check(until, cancelled))?;
+    // Only the overall deadline runs while waiting for a process slot.
+    let deadline = timeout.map_or(until, |limit| until.min(Instant::now() + limit));
+    check(deadline, cancelled)?;
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(cmd, 0);
     #[cfg(windows)]
@@ -470,6 +495,27 @@ mod tests {
         };
         let mut out = stdout().lock();
         match mode.as_str() {
+            "queued" => {
+                let slot = crate::resources::acquire(|| Ok(())).unwrap();
+                let timeout = Duration::from_millis(300);
+                let release = thread::spawn(move || {
+                    thread::sleep(timeout * 2);
+                    drop(slot);
+                });
+                let probe = |limit| {
+                    run(
+                        &mut adapter("ready"),
+                        &[],
+                        limited(deadline(), limit),
+                        &AtomicBool::new(false),
+                    )
+                };
+                let bytes = probe(timeout).unwrap();
+                release.join().unwrap();
+                assert!(String::from_utf8(bytes).unwrap().contains("ready"));
+                assert_eq!(probe(Duration::ZERO).unwrap_err(), "Timed out.");
+            }
+            "ready" => writeln!(out, "ready").unwrap(),
             "duplex" => {
                 out.write_all(&vec![b'x'; 300000]).unwrap();
                 out.write_all(b"\r\n").unwrap();
@@ -499,6 +545,23 @@ mod tests {
     }
     fn deadline() -> Instant {
         Instant::now() + Duration::from_secs(5)
+    }
+
+    #[test]
+    fn probe_timeout_starts_after_slot_acquisition() {
+        let home = tempfile::tempdir().unwrap();
+        let result = adapter("queued")
+            .env("HOME", home.path())
+            .env("USERPROFILE", home.path())
+            .env("ORCHESTRINO_MAX_PROCESSES", "1")
+            .env("ORCHESTRINO_RESERVE_MIB", "0")
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
     }
 
     #[test]
