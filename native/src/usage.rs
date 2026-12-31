@@ -18,6 +18,7 @@ type Plans = BTreeMap<&'static str, Vec<Value>>;
 type Activity = BTreeMap<String, (Option<u64>, Option<u64>)>;
 type Fixes = BTreeMap<String, String>;
 const CONNECTED: [&str; 3] = ["neon", "grok", "copilot"];
+const AGY_SOURCE: &str = "Antigravity CLI";
 const SHORT: Duration = Duration::from_millis(4500);
 const RPC: Duration = Duration::from_millis(7500);
 
@@ -87,6 +88,37 @@ fn window(period: &str, left: Option<f64>, reset: Option<i64>, source: &str) -> 
     let reset = reset.filter(|n| (1..=253402300799999).contains(n));
     let left = left.filter(|_| reset.is_none_or(|t| t > now()));
     json!({"period":period,"left":left,"reset":reset,"source":source})
+}
+
+// The native Gemini allowance is independent of the OpenCode Ultra pilot.
+fn antigravity(reply: &Value) -> Vec<Value> {
+    if reply["status"] != "SUCCESS" {
+        return vec![];
+    }
+    let Some(buckets) = reply["command"]["data"]["groups"]
+        .as_array()
+        .and_then(|groups| groups.iter().find(|g| g["name"] == "Gemini Models"))
+        .and_then(|g| g["buckets"].as_array())
+    else {
+        return vec![];
+    };
+    let mut rows = vec![];
+    for bucket in buckets {
+        let Some(period @ ("weekly" | "5h")) = bucket["window"].as_str() else {
+            continue;
+        };
+        if rows.iter().any(|w: &Value| w["period"] == period) {
+            continue;
+        }
+        let reset = timestamp(&bucket["reset_time"]);
+        let left = bucket["remaining_fraction"]
+            .as_f64()
+            .filter(|n| (0.0..=1.0).contains(n))
+            .filter(|_| bucket["reset_time"].is_null() || reset.is_some())
+            .map(|n| (n * 10_000.).round() / 100.);
+        rows.push(window(period, left, reset, AGY_SOURCE));
+    }
+    rows
 }
 
 fn codex(q: &Value) -> Vec<Value> {
@@ -372,6 +404,7 @@ fn sessions() -> Option<Vec<Value>> {
 
 struct Report {
     plans: Plans,
+    agy_checked: Option<i64>,
     tokens: Option<u64>,
     steps: Option<u64>,
     activity: Option<Activity>,
@@ -394,6 +427,15 @@ fn collect() -> Report {
                 .unwrap_or_default()
         });
         let anthropic = scope.spawn(|| claude(until));
+        let agy = program("agy").is_ok().then(|| {
+            scope.spawn(|| {
+                let windows = read("agy", &["usage", "--json"], &[], until)
+                    .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                    .map(|v| antigravity(&v))
+                    .unwrap_or_default();
+                (windows, now())
+            })
+        });
         connected(&mut plans, start + 2 * RPC, None);
         if plans["grok"].is_empty() {
             if let Some(row) =
@@ -406,9 +448,15 @@ fn collect() -> Report {
         }
         plans.insert("gpt", gpt.join().unwrap_or_default());
         plans.insert("claude", anthropic.join().unwrap_or_default());
+        let agy_checked = agy.map(|job| {
+            let (windows, checked) = job.join().unwrap_or_else(|_| (vec![], now()));
+            plans.insert("antigravity", windows);
+            checked
+        });
         let stats = activity.join().unwrap_or_default();
         Report {
             plans,
+            agy_checked,
             tokens: total(&stats["tokens"]),
             steps: stats["steps"].as_u64(),
             activity: breakdown(&stats),
@@ -437,7 +485,7 @@ pub fn overview() -> Value {
                 blocked.as_ref(),
             );
         }
-        let subscriptions = models::NAMES.map(|name| {
+        let mut subscriptions = Vec::from(models::NAMES.map(|name| {
             let tokens = report.activity.as_ref().and_then(|rows| {
                 rows.iter()
                     .filter(|(key, _)| provider(key.split('/').next().unwrap_or("")) == name)
@@ -447,7 +495,13 @@ pub fn overview() -> Value {
                 .as_ref()
                 .map(|b| b.get(name).map(String::as_str).unwrap_or(""));
             json!({"name":name,"tokens":tokens,"fix":fix,"windows":report.plans[name]})
-        });
+        }));
+        if let Some(checked) = report.agy_checked {
+            subscriptions.push(
+                json!({"name":"antigravity","source":AGY_SOURCE,"checked":checked,
+                "tokens":null,"fix":null,"windows":report.plans["antigravity"]}),
+            );
+        }
         json!({"subscriptions":subscriptions,"sessions":activity.join().unwrap_or_default(),
             "tokens":report.tokens,"steps":report.steps,"checked":now(),"resources":crate::resources::status().ok()})
     })
@@ -462,6 +516,19 @@ fn number(n: Option<u64>) -> String {
     s
 }
 
+fn utc(ms: i64) -> String {
+    OffsetDateTime::from_unix_timestamp(ms / 1000).map_or("unknown".into(), |t| {
+        format!(
+            "{}-{:02}-{:02} {:02}:{:02} UTC",
+            t.year(),
+            t.month() as u8,
+            t.day(),
+            t.hour(),
+            t.minute()
+        )
+    })
+}
+
 fn render(report: &Report) -> String {
     let mut rows = vec!["Subscription limits · resets in UTC".to_owned()];
     for (id, label, hint) in [
@@ -470,37 +537,34 @@ fn render(report: &Report) -> String {
         ("claude", "Claude", "try /usage in Claude Code"),
         ("grok", "Grok", "check xAI in OpenCode or /usage in Grok"),
         ("copilot", "Copilot", "check Copilot in OpenCode"),
+        ("antigravity", "Antigravity", "check agy usage"),
     ] {
-        let windows = &report.plans[id];
+        let Some(windows) = report.plans.get(id) else {
+            continue;
+        };
         if windows.is_empty() {
             rows.push(format!("  {label:<17}unknown · {hint}"));
-            continue;
         }
         for w in windows {
             let heading = format!("{label} {}", w["period"].as_str().unwrap_or(""));
             let remaining = pct(&w["left"]).map_or("unknown".into(), |n| format!("{n}% left"));
-            let stamp = w["reset"]
-                .as_i64()
-                .and_then(|ms| OffsetDateTime::from_unix_timestamp(ms / 1000).ok())
-                .map_or("unknown".into(), |t| {
-                    format!(
-                        "{}-{:02}-{:02} {:02}:{:02} UTC",
-                        t.year(),
-                        t.month() as u8,
-                        t.day(),
-                        t.hour(),
-                        t.minute()
-                    )
-                });
+            let stamp = w["reset"].as_i64().map_or("unknown".into(), utc);
             rows.push(format!("  {heading:<17} {remaining}  ·  reset {stamp}"));
             if let Some(detail) = w["detail"].as_str() {
                 rows.push(format!("                   {detail}"))
             }
         }
-        rows.push(format!(
-            "                   Source · {}",
-            windows[0]["source"].as_str().unwrap_or("unknown")
-        ));
+        if let Some(checked) = report.agy_checked.filter(|_| id == "antigravity") {
+            rows.push(format!(
+                "                   Source · {AGY_SOURCE} · checked {}",
+                utc(checked)
+            ));
+        } else if let Some(w) = windows.first() {
+            rows.push(format!(
+                "                   Source · {}",
+                w["source"].as_str().unwrap_or("unknown")
+            ));
+        }
     }
     rows.push("Codex and Claude use their native CLI accounts.\n\nOpenCode · last 7 days · includes cached tokens".into());
     match &report.activity {
@@ -528,6 +592,31 @@ pub fn snapshot() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn antigravity_keeps_balance_and_reset_independent_without_reviving_old_limits() {
+        let rows = |buckets: Value| {
+            antigravity(&json!({"status":"SUCCESS","command":{"data":{
+                "groups":[{"name":"Gemini Models","buckets":buckets}]
+            }}}))
+        };
+        let partial = rows(json!([
+            {"window":"5h","remaining_fraction":0},
+            {"window":"weekly","remaining_fraction":1.1,"reset_time":"2100-01-01T00:00:00Z"}
+        ]));
+        assert_eq!(partial[0]["left"], 0.);
+        assert!(partial[0]["reset"].is_null());
+        assert!(partial[1]["left"].is_null());
+        assert_eq!(partial[1]["reset"], 4_102_444_800_000i64);
+        let bad = rows(json!([
+            {"window":"5h","remaining_fraction":0.4,"reset_time":"2000-01-01T00:00:00Z"},
+            {"window":"weekly","remaining_fraction":0.4,"reset_time":"PRIVATE"},
+            {"window":"weekly","remaining_fraction":1.0}
+        ]));
+        assert_eq!(bad.len(), 2);
+        assert!(bad.iter().all(|w| w["left"].is_null()));
+        assert!(bad[0]["reset"].is_number() && bad[1]["reset"].is_null());
+    }
 
     #[test]
     fn hard_limits_and_missing_reset_are_independent() {

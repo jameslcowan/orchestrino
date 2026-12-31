@@ -8,9 +8,11 @@ const node = (tag, text, style) => {
   if (style) el.className = style
   return el
 }
-const names = { neon: "Neon", gpt: "GPT", claude: "Claude", grok: "Grok", copilot: "Copilot" }
+const models = { neon: "Neon", gpt: "GPT", claude: "Claude", grok: "Grok", copilot: "Copilot" }
+const aliases = Object.keys(models)
+const names = { ...models, antigravity: "Antigravity" }
 const hints = { neon: "Check Google AI Ultra", gpt: "Use /status in Codex", claude: "Use /usage in Claude Code",
-  grok: "Check xAI in OpenCode or /usage in Grok", copilot: "Check Copilot in OpenCode" }
+  grok: "Check xAI in OpenCode or /usage in Grok", copilot: "Check Copilot in OpenCode", antigravity: "Check agy usage" }
 const labels = ["To do", "In progress", "Done"]
 const count = n => Number.isFinite(n) ? n.toLocaleString() : "—"
 const time = t => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
@@ -18,7 +20,7 @@ function agent(name) {
   const el = node("span", name === "auto" ? "Auto" : name ? names[name] || "Other" : "Default", "agent")
   const logo = node("img")
   logo.alt = ""
-  logo.src = "/" + ({ neon: "gemini", gpt: "openai", copilot: "githubcopilot" }[name] || (names[name] ? name : "mark")) + ".svg"
+  logo.src = "/" + ({ neon: "gemini", antigravity: "gemini", gpt: "openai", copilot: "githubcopilot" }[name] || (names[name] ? name : "mark")) + ".svg"
   if (!name || name === "auto" || names[name]) el.prepend(logo)
   return el
 }
@@ -38,7 +40,7 @@ function activity() {
   }))
 }
 $("more").onclick = () => { expanded = !expanded; activity() }
-function provider({ name, fix, tokens, windows }) {
+function provider({ name, fix, tokens, windows, source, checked }) {
   const el = node("details", undefined, "provider")
   el.id = "plan-" + name
   el.open = !!$(el.id)?.open
@@ -80,12 +82,13 @@ function provider({ name, fix, tokens, windows }) {
     else if (w?.detail) el.append(node("p", w.detail))
   }
   if (!windows.length) el.append(node("p", "Quota unavailable · " + hints[name], "issue"))
-  const source = sorted.find(w => w.source)?.source
+  source ??= sorted.find(w => w.source)?.source
   if (source) {
-    const direct = ["Codex CLI", "Claude Code", "Grok CLI", "Grok Build"].includes(source)
-    el.append(node("p", "Source · " + source + (direct ? "" : " via OpenCode"), "source"))
+    const direct = ["Codex CLI", "Claude Code", "Grok CLI", "Grok Build", "Antigravity CLI"].includes(source)
+    el.append(node("p", "Source · " + source + (direct ? "" : " via OpenCode") + (checked ? " · checked " + time(checked) : ""), "source"))
   }
-  el.append(node("p", "OpenCode · " + count(tokens) + " tokens in 7 days", "source"))
+  el.append(node("p", name === "antigravity" ? "Gemini quota is separate from Neon in OpenCode. Token count unavailable." :
+    "OpenCode · " + count(tokens) + " tokens in 7 days", "source"))
   if (fix) el.append(node("p", "OpenCode · " + fix, "issue"))
   return el
 }
@@ -147,9 +150,10 @@ async function refresh() {
     sessions = data.sessions
     activity()
     const plans = data.subscriptions
-    const verified = plans.filter(s => s.fix === "").length
-    $("checks").textContent = plans.some(s => s.fix === null) ? "OpenCode sign-in check unavailable." :
-      "OpenCode · " + verified + " of " + plans.length + " sign-ins verified"
+    const accounts = plans.filter(s => aliases.includes(s.name))
+    const verified = accounts.filter(s => s.fix === "").length
+    $("checks").textContent = accounts.some(s => s.fix === null) ? "OpenCode sign-in check unavailable." :
+      "OpenCode · " + verified + " of " + accounts.length + " sign-ins verified"
     $("totals").textContent = "OpenCode · last 7 days · " + count(data.tokens) + " tokens · " + count(data.steps) + " steps"
     checkedAt = data.checked
     $("usage-time").textContent = "Checked " + time(checkedAt)
@@ -169,7 +173,6 @@ async function refresh() {
 
 // Usage snapshots stay in memory. Live board reads never poll providers.
 const main = document.querySelector("main"), editor = $("editor"), detail = $("detail")
-const aliases = Object.keys(names)
 const flow = c => c.flow === "arena" ? "Arena" : "Swarm"
 const active = run => ["queued", "running", "cancelling"].includes(run?.state)
 const locked = c => active(c.run) || c.run?.state === "review"
@@ -862,8 +865,8 @@ async function sync(wait = false) {
     $("offline").hidden = true
     $("live").textContent = "Live"
     if (!previous || previous.runner !== state.runner) {
-      $("help").textContent = state.runner ? "Preview a route before launch. Tap a task to edit it or follow its progress." :
-        "Copy a request into your coding agent. To launch from here, restart the board on the host with --runner."
+      $("help").textContent = state.runner ? "Preview and launch OpenCode teams here. Native reports are read-only." :
+        "Native reports are read-only. To launch OpenCode teams here, restart the board on the host with --runner."
     }
     if (!previous) {
       $("top").classList.remove("loading")

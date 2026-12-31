@@ -27,6 +27,7 @@ fn read_only_overview_and_cli_cover_all_plans() {
     let home = temp.path().canonicalize().unwrap();
     let empty: Value = serde_json::from_str(&usage(&home, true)).unwrap();
     assert_eq!(empty["subscriptions"].as_array().unwrap().len(), 5);
+    assert!(!usage(&home, false).contains("Antigravity"));
     assert!(empty["tokens"].is_null() && empty["sessions"].is_null());
     let db = home.join(".local/share/opencode/opencode.db");
     assert!(!db.exists());
@@ -44,7 +45,7 @@ fn read_only_overview_and_cli_cover_all_plans() {
     "#,
         )
         .unwrap();
-    for name in ["opencode", "claude", "codex"] {
+    for name in ["opencode", "claude", "codex", "agy"] {
         let file = home.join(name);
         fs::write(&file, CLI).unwrap();
         fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
@@ -54,6 +55,19 @@ fn read_only_overview_and_cli_cover_all_plans() {
     assert_eq!(data["tokens"], 400);
     assert_eq!(data["subscriptions"][1]["tokens"], 400);
     let plans = data["subscriptions"].as_array().unwrap();
+    assert_eq!(plans.len(), 6);
+    let agy = &plans[5];
+    assert_eq!(agy["name"], "antigravity");
+    assert_eq!(agy["source"], "Antigravity CLI");
+    assert!(agy["tokens"].is_null() && agy["fix"].is_null());
+    assert!(agy["checked"].as_i64().unwrap() <= data["checked"].as_i64().unwrap());
+    assert_eq!(
+        agy["windows"],
+        json!([
+            {"period":"weekly","left":50.0,"reset":4_102_531_200_000i64,"source":"Antigravity CLI"},
+            {"period":"5h","left":65.0,"reset":4_102_462_800_000i64,"source":"Antigravity CLI"}
+        ])
+    );
     for (plan, left) in plans.iter().zip([78., 75., 58.8, 45., 65.]) {
         assert_eq!(plan["windows"][0]["left"], left);
         assert_eq!(plan["windows"][0]["reset"], 4_102_444_800_000i64);
@@ -75,6 +89,9 @@ fn read_only_overview_and_cli_cover_all_plans() {
         "Claude 5h 58.8%",
         "Grok weekly 45%",
         "Copilot monthly 65%",
+        "Antigravity weekly 50% left · reset 2100-01-02 00:00 UTC",
+        "Antigravity 5h 65% left · reset 2100-01-01 05:00 UTC",
+        "Source · Antigravity CLI · checked",
         "reset 2100-01-01 00:00 UTC",
         "openai/gpt-6 400 tokens 6 steps",
     ] {
@@ -82,10 +99,33 @@ fn read_only_overview_and_cli_cover_all_plans() {
     }
 }
 
+#[test]
+fn an_installed_but_unavailable_agy_has_no_invented_balance() {
+    let home = tempfile::tempdir().unwrap();
+    let file = home.path().join("agy");
+    for body in ["exit 1", "echo PRIVATE", "echo '{\"status\":\"SKIPPED\"}'"] {
+        fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
+        let data: Value = serde_json::from_str(&usage(home.path(), true)).unwrap();
+        let reading = &data["subscriptions"][5];
+        assert_eq!(reading["name"], "antigravity");
+        assert_eq!(reading["windows"], json!([]));
+        assert!(reading["tokens"].is_null());
+        assert_eq!(data["subscriptions"][0]["windows"], json!([]));
+    }
+}
+
 const CLI: &str = r#"#!/bin/sh
 set -eu
 echo PRIVATE >&2
 case "$0 $*" in
+    */agy' usage --json')
+        echo '{"status":"SUCCESS","command":{"data":{"groups":[
+            {"name":"PRIVATE","buckets":[{"window":"5h","remaining_fraction":0.99}]},
+            {"name":"Gemini Models","buckets":[
+                {"window":"weekly","remaining_fraction":0.5,"reset_time":"2100-01-02T00:00:00Z","source":"PRIVATE"},
+                {"window":"5h","remaining_fraction":0.65,"reset_time":"2100-01-01T05:00:00Z","email":"PRIVATE"},
+                {"window":"PRIVATE","remaining_fraction":0.1}]}]}}}';;
     */codex' app-server --stdio '*)
         read -r init
         echo '{"id":1,"result":{}}'
